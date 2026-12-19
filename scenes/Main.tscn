@@ -1,45 +1,6 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=2 format=3]
 
-[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
-sky_top_color = Color(0.05, 0.07, 0.12, 1)
-sky_horizon_color = Color(0.12, 0.14, 0.18, 1)
-ground_bottom_color = Color(0.03, 0.03, 0.04, 1)
-ground_horizon_color = Color(0.12, 0.14, 0.18, 1)
-
-[sub_resource type="Sky" id="sky"]
-sky_material = SubResource("sky_mat")
-
-[sub_resource type="Environment" id="env"]
-background_mode = 2
-sky = SubResource("sky")
-ambient_light_source = 3
-ambient_light_energy = 0.6
-fog_enabled = true
-fog_light_color = Color(0.1, 0.12, 0.15, 1)
-fog_density = 0.03
-
-[sub_resource type="PlaneMesh" id="ground"]
-size = Vector2(60, 60)
-
-[sub_resource type="BoxMesh" id="box"]
+[ext_resource type="Script" path="res://scripts/Level/LevelBuilder.cs" id="1"]
 
 [node name="Main" type="Node3D"]
-
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("env")
-
-[node name="Moon" type="DirectionalLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.5, 0.866, 0, -0.866, 0.5, 0, 10, 0)
-light_color = Color(0.6, 0.7, 0.9, 1)
-light_energy = 0.4
-shadow_enabled = true
-
-[node name="Ground" type="MeshInstance3D" parent="."]
-mesh = SubResource("ground")
-
-[node name="Box" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -4)
-mesh = SubResource("box")
-
-[node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+script = ExtResource("1")
