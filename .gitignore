@@ -1,0 +1,14 @@
+# Godot
+.godot/
+.import/
+export/
+*.translation
+# .NET
+bin/
+obj/
+*.user
+# Local-only models (licence does not allow sharing): zombie pack, Alleyana
+assets/LocalOnly/
+# Screenshots taken while developing
+screenshots/
+.DS_Store
