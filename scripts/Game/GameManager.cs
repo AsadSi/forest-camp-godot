@@ -49,13 +49,20 @@ public partial class GameManager : Node
     public void StartGame()
     {
         SetState(GameState.Playing);
-        Say(null, "Find the four keys to open the gate.");
+        Say(null, "Find the four keys: on a cabin porch, at the end of the pier, by the old bus and up the watchtower.");
+        // A moment later, the warning about what else is out here.
+        GetTree().CreateTimer(6.0).Timeout += () =>
+        {
+            if (State == GameState.Playing && Keys == 0)
+                Say(null, "Something with antlers walks these woods. It can't move while your light is on it.");
+        };
     }
 
     /// <summary>Used by the screenshot tool; normal play only enters the title at launch.</summary>
     public void ShowTitle() => SetState(GameState.Title);
 
-    public void CollectKey()
+    /// <summary>Collect a key. <paramref name="stillOutThere"/> names where the remaining keys are.</summary>
+    public void CollectKey(string stillOutThere = null)
     {
         if (State != GameState.Playing) return;
         Keys++;
@@ -65,7 +72,7 @@ public partial class GameManager : Node
             GateOpened?.Invoke();
             Say(null, "The gate is open. Get out!");
         }
-        else Say(null, $"Key {Keys} of {KeysNeeded}.");
+        else Say(null, string.IsNullOrEmpty(stillOutThere) ? $"Key {Keys} of {KeysNeeded}." : $"Key {Keys} of {KeysNeeded}. Still out there: {stillOutThere}.");
     }
 
     public void Lose(string creature, Node3D killer)

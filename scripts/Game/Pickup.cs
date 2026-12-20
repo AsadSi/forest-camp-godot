@@ -1,3 +1,4 @@
+using System.Linq;
 using ForestCamp.Audio;
 using ForestCamp.Player;
 using Godot;
@@ -52,7 +53,8 @@ public partial class Pickup : Area3D
         if (Kind == PickupKind.Key)
         {
             Sfx.Play(SoundSynth.KeyChime, -4);
-            GameManager.Instance.CollectKey();
+            var left = GetTree().GetNodesInGroup("keys").OfType<Pickup>().Where(k => k != this && !k._collected).Select(k => Where(k.Landmark));
+            GameManager.Instance.CollectKey(string.Join(", ", left));
         }
         else
         {
@@ -62,6 +64,16 @@ public partial class Pickup : Area3D
         }
         QueueFree();
     }
+
+    /// <summary>A short "where" for a key's landmark.</summary>
+    public static string Where(string landmark) => landmark switch
+    {
+        "Cabin" => "a cabin porch",
+        "Pier" => "the end of the pier",
+        "Bus" => "the old bus",
+        "Watchtower" => "the top of the watchtower",
+        _ => "somewhere close",
+    };
 
     private static Node3D BuildKey()
     {

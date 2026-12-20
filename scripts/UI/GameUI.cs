@@ -17,6 +17,7 @@ public partial class GameUI : CanvasLayer
     private ColorRect _fx;
     private ShaderMaterial _fxMat;
     private float _messageTime, _tension, _beatTimer, _endFade;
+    private ulong _lastSting;
 
     public float Tension => _tension;
     public bool EndScreenVisible => _end != null && _end.Visible;
@@ -42,6 +43,15 @@ public partial class GameUI : CanvasLayer
             _messageTime = 5f;
         };
         gm.KeyCollected += k => _keys.Text = $"Keys {k}/{GameManager.KeysNeeded}";
+        // A hard sting when the stalker starts a chase (at most every 10 seconds).
+        foreach (var n in GetTree().GetNodesInGroup("creatures"))
+            if (n is Creature c)
+                c.StateChanged += (_, state) =>
+                {
+                    if (state != CreatureState.Chase || Time.GetTicksMsec() - _lastSting < 10000) return;
+                    _lastSting = Time.GetTicksMsec();
+                    Sfx.Play(SoundSynth.ChaseStinger, -5);
+                };
         OnState(gm.State);
     }
 
@@ -108,7 +118,7 @@ public partial class GameUI : CanvasLayer
             bool chased = false;
             foreach (var n in GetTree().GetNodesInGroup("creatures"))
             {
-                if (n is not Creature c || !c.Visible || c.State == CreatureState.Dormant) continue;
+                if (n is not Creature c) continue;
                 nearest = Mathf.Min(nearest, c.DistanceToPlayer);
                 chased |= c.State == CreatureState.Chase;
             }
