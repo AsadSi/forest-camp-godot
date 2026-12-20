@@ -76,20 +76,36 @@ public static class ModelUtil
         }
     }
 
-    /// <summary>Box around the skeleton's rest pose, padded for the head and the soles of the feet.</summary>
+    /// <summary>
+    /// The character's standing height from its skeleton's rest pose. Uses the eye bones (eyes sit at
+    /// about 93% of body height) or the head bone (about 87%), because rigs often carry helper bones
+    /// (effects, hair tips) that float above the head. Falls back to the box around all bones.
+    /// </summary>
     private static Aabb? SkeletonBounds(Skeleton3D sk, Transform3D xform)
     {
         if (sk.GetBoneCount() == 0) return null;
         Aabb? box = null;
+        float eyes = 0, head = 0;
+        int eyeCount = 0;
         for (int i = 0; i < sk.GetBoneCount(); i++)
         {
             var p = xform * sk.GetBoneGlobalRest(i).Origin;
             box = box == null ? new Aabb(p, Vector3.Zero) : box.Value.Expand(p);
+            string name = sk.GetBoneName(i).ToString().ToLowerInvariant();
+            if (name.Contains("eye") && !name.Contains("brow") && !name.Contains("lid") && !name.Contains("lash")) { eyes += p.Y; eyeCount++; }
+            else if (name.EndsWith("head") || name.EndsWith("-head") || name == "head") head = Mathf.Max(head, p.Y);
         }
         var b = box.Value;
-        float h = b.Size.Y;
-        // Bones stop at the ankles and the top of the skull.
-        return new Aabb(b.Position - new Vector3(0, h * 0.04f, 0), b.Size + new Vector3(0, h * 0.12f, 0));
+        float bottom = b.Position.Y;
+        float top;
+        if (eyeCount > 0) top = bottom + (eyes / eyeCount - bottom) / 0.935f;
+        else if (head > bottom) top = bottom + (head - bottom) / 0.87f;
+        else
+        {
+            float h = b.Size.Y;
+            return new Aabb(b.Position - new Vector3(0, h * 0.04f, 0), b.Size + new Vector3(0, h * 0.12f, 0));
+        }
+        return new Aabb(new Vector3(b.Position.X, bottom, b.Position.Z), new Vector3(b.Size.X, top - bottom, b.Size.Z));
     }
 
     /// <summary>Instantiates a model at a fixed scale, keeping its own origin.</summary>
