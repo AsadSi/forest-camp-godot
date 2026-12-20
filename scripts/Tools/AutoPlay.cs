@@ -27,6 +27,7 @@ public partial class AutoPlay : Node
     private Vector3[] _path = System.Array.Empty<Vector3>();
     private int _pathIndex;
     private int _stuckCount;
+    private bool _holding;
     private float _repathTimer, _stuckTimer, _sidestep, _time, _logTimer;
     private Vector3 _stuckFrom;
     private string _dir;
@@ -155,6 +156,23 @@ public partial class AutoPlay : Node
             _stuckFrom = p;
             _stuckTimer = 0;
         }
+
+        // The game's main trick: keep the light on a close chaser (it freezes) and back away.
+        // Start when a chaser gets within 14 m; keep going until it is 22 m away (no dithering at the edge).
+        var hunter = _level.Creatures.Where(c => (c.State == CreatureState.Chase || _holding) && c.DistanceToPlayer < (_holding ? 22f : 14f))
+            .OrderBy(c => c.DistanceToPlayer).FirstOrDefault();
+        if (hunter != null && _player.Flashlight.Battery > 0.03f && step.Kind != Kind.Climb && step.Kind != Kind.Descend)
+        {
+            if (!_player.Flashlight.IsOn) _player.Flashlight.SetOn(true);
+            var look = hunter.GlobalPosition - p;
+            _player.Rotation = new Vector3(0, Mathf.Atan2(-look.X, -look.Z), 0);
+            Press("move_forward", false);
+            Press("move_back", true);
+            Press("sprint", false);
+            if (!_holding) { _holding = true; Log($"lights {hunter.Spec.Name} at {hunter.DistanceToPlayer:F1} m and backs away"); }
+            return;
+        }
+        _holding = false;
 
         // Evade: a chaser close and roughly ahead pushes the heading sideways, away from it.
         var threat = _level.Creatures.Where(c => c.Visible && c.State == CreatureState.Chase && c.DistanceToPlayer < 12f)
