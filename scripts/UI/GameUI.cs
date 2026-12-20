@@ -19,6 +19,7 @@ public partial class GameUI : CanvasLayer
     private float _messageTime, _tension, _beatTimer, _endFade;
 
     public float Tension => _tension;
+    public bool EndScreenVisible => _end != null && _end.Visible;
 
     public override void _Ready()
     {

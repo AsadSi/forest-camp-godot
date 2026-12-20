@@ -1,42 +1,139 @@
+using System.Linq;
+using ForestCamp.Creatures;
+using ForestCamp.Game;
+using ForestCamp.Level;
+using ForestCamp.UI;
 using Godot;
 
 namespace ForestCamp.Tools;
 
 /// <summary>
-/// Dev helper: run the game with "-- --screenshot=path.png" and it saves one frame and quits.
-/// Optional "--shot-delay=frames" waits that many frames first (default 30).
-/// Optional "--cam=x,y,z,tx,ty,tz" views from (x,y,z) towards (tx,ty,tz) instead of the game camera.
+/// Dev helper: run with "-- --screenshot=path.png" to save one frame and quit.
+/// Optional: --shot-delay=60, --cam=x,y,z,tx,ty,tz, --shot-keys=N,
+/// --shot-mode=title|cabin|tower|win|lost, or --shot-focus=creature-name.
 /// </summary>
 public partial class ScreenshotTool : Node
 {
     private string _path;
     private int _framesLeft = 30;
+    private int _modeAt;
     private float[] _cam;
+    private string _mode = "";
+    private string _focus = "";
+    private int _keys;
+    private Vector3 _cabinCameraAt;
+    private Vector3 _cabinCameraTarget;
 
     public override void _Ready()
     {
+        ProcessMode = ProcessModeEnum.Always; // title and pause screens must not stop the capture timer
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             if (arg.StartsWith("--screenshot=")) _path = arg["--screenshot=".Length..];
             else if (arg.StartsWith("--shot-delay=")) _framesLeft = arg["--shot-delay=".Length..].ToInt();
             else if (arg.StartsWith("--cam=")) _cam = arg["--cam=".Length..].SplitFloats(",");
+            else if (arg.StartsWith("--shot-mode=")) _mode = arg["--shot-mode=".Length..];
+            else if (arg.StartsWith("--shot-focus=")) _focus = arg["--shot-focus=".Length..];
+            else if (arg.StartsWith("--shot-keys=")) _keys = arg["--shot-keys=".Length..].ToInt();
         }
         if (_path == null) QueueFree();
+        _modeAt = _mode == "cabin" ? System.Math.Min(20, _framesLeft) : System.Math.Max(1, _framesLeft - 10);
     }
 
     public override void _Process(double delta)
     {
-        if (_cam is { Length: 6 } && _framesLeft == 5)
-        {
-            var cam = new Camera3D { Fov = 70, Far = 400 };
-            GetTree().CurrentScene.AddChild(cam);
-            cam.LookAtFromPosition(new Vector3(_cam[0], _cam[1], _cam[2]), new Vector3(_cam[3], _cam[4], _cam[5]));
-            cam.MakeCurrent();
-        }
+        if (_framesLeft == _modeAt) SetupMode();
+        if (_framesLeft == 5) SetupCamera();
         if (--_framesLeft > 0) return;
         var img = GetViewport().GetTexture().GetImage();
         var err = img.SavePng(_path);
-        GD.Print($"Screenshot saved to {_path} ({err})");
+        var ui = GetTree().CurrentScene.GetNodeOrNull<GameUI>("GameUI");
+        GD.Print($"Screenshot saved to {_path} ({err}); state={GameManager.Instance?.State}, endVisible={ui?.EndScreenVisible}");
         GetTree().Quit();
+    }
+
+    private void SetupMode()
+    {
+        var gm = GameManager.Instance;
+        if (gm == null) return;
+        if (gm.State != GameState.Playing && _mode != "title") gm.StartGame();
+        for (int i = 0; i < _keys; i++) gm.CollectKey();
+
+        var level = GetTree().CurrentScene as LevelBuilder;
+        switch (_mode)
+        {
+            case "title":
+                gm.ShowTitle();
+                break;
+            case "cabin":
+                var door = GetTree().GetNodesInGroup("doors").OfType<Door>().FirstOrDefault();
+                if (door != null)
+                {
+                    _cabinCameraTarget = door.DoorCenter;
+                    var outward = _cabinCameraTarget - door.GetParent<Node3D>().GlobalPosition;
+                    outward.Y = 0;
+                    outward = outward.Normalized();
+                    var side = new Vector3(-outward.Z, 0, outward.X);
+                    _cabinCameraAt = _cabinCameraTarget + outward * 3.5f + side * 2.5f + Vector3.Up * 0.9f;
+                    door.Toggle();
+                }
+                break;
+            case "tower":
+                break; // SetupCamera places a low interior camera below the roof.
+            case "win":
+                gm.Win();
+                break;
+            case "lost":
+                var creature = level?.Creatures.FirstOrDefault();
+                if (creature != null) gm.Lose(creature.Spec.Name, creature);
+                break;
+        }
+    }
+
+    private void SetupCamera()
+    {
+        if (!string.IsNullOrEmpty(_focus))
+        {
+            var creature = GetTree().GetNodesInGroup("creatures").OfType<Creature>()
+                .FirstOrDefault(c => c.Spec.Name.Equals(_focus, System.StringComparison.OrdinalIgnoreCase));
+            if (creature != null)
+            {
+                // Use the guaranteed clear player-start area for an unobstructed model portrait.
+                creature.SetPhysicsProcess(false);
+                creature.GlobalPosition = Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z);
+                creature.Rotation = Vector3.Zero;
+                float targetHeight = creature.Spec.EyeHeight * 0.65f;
+                var target = creature.GlobalPosition + Vector3.Up * targetHeight;
+                var cam = MakeCamera(target + new Vector3(2.4f, 0.9f, 4f), target, 52);
+                cam.AddChild(new OmniLight3D { LightEnergy = 2.2f, OmniRange = 9f, LightColor = new Color(0.85f, 0.9f, 1f) });
+                return;
+            }
+            GD.PushWarning($"Screenshot creature not found: {_focus}");
+        }
+
+        if (_mode == "tower" && GetTree().CurrentScene is LevelBuilder { TowerLadder: not null } level)
+        {
+            var top = level.TowerLadder.TopExit;
+            MakeCamera(top + new Vector3(0, 0.75f, 0.4f), top + new Vector3(0, -0.45f, -0.9f), 70);
+            return;
+        }
+
+        if (_mode == "cabin")
+        {
+            MakeCamera(_cabinCameraAt, _cabinCameraTarget, 62);
+            return;
+        }
+
+        if (_cam is { Length: 6 })
+            MakeCamera(new Vector3(_cam[0], _cam[1], _cam[2]), new Vector3(_cam[3], _cam[4], _cam[5]), 70);
+    }
+
+    private Camera3D MakeCamera(Vector3 at, Vector3 target, float fov)
+    {
+        var cam = new Camera3D { Fov = fov, Far = 400 };
+        GetTree().CurrentScene.AddChild(cam);
+        cam.LookAtFromPosition(at, target);
+        cam.MakeCurrent();
+        return cam;
     }
 }

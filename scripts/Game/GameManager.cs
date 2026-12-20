@@ -52,6 +52,9 @@ public partial class GameManager : Node
         Say(null, "Find the four keys to open the gate.");
     }
 
+    /// <summary>Used by the screenshot tool; normal play only enters the title at launch.</summary>
+    public void ShowTitle() => SetState(GameState.Title);
+
     public void CollectKey()
     {
         if (State != GameState.Playing) return;

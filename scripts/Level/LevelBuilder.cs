@@ -483,8 +483,9 @@ public partial class LevelBuilder : Node3D
     private void AddCreature(CreatureSpec spec, string modelPath, float height, Color tint, bool allowFallback = false)
     {
         Node3D visual;
-        if (ModelUtil.Exists(modelPath)) visual = ModelUtil.Spawn(modelPath, height, Fit.Height);
-        else if (allowFallback) visual = FallbackZombie();
+        // The optional zombie's bind pose is not portable; use the reliable built-in figure.
+        if (allowFallback) visual = FallbackZombie();
+        else if (ModelUtil.Exists(modelPath)) visual = ModelUtil.Spawn(modelPath, height);
         else return;
         if (tint != Colors.White) ModelUtil.Tint(visual, tint);
         if (spec.Name == "The Watcher") LowerWatcherArms(visual);
