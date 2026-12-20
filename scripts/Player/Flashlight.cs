@@ -29,6 +29,9 @@ public partial class Flashlight : SpotLight3D
 
     public void Recharge() => Battery = 1f;
 
+    /// <summary>For tests.</summary>
+    public void SetBattery(float value) => Battery = Mathf.Clamp(value, 0, 1);
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (e.IsActionPressed("flashlight") && GameManager.Instance?.State == GameState.Playing)

@@ -99,8 +99,121 @@ public partial class SelfTest : Node
         await TestKeysGateAndExit(level, player, gm);
         await TestDoor(player);
         await TestLadder(level, player);
+        await TestMechanics(level, player, gm);
         await TestCreatureMovementAndCatch(level, player, gm);
+        await TestDeathCameraAndRestart(level, player, gm);
         Finish();
+    }
+
+    private async System.Threading.Tasks.Task TestMechanics(LevelBuilder level, PlayerController player, GameManager gm)
+    {
+        foreach (var c in level.Creatures) c.SetPhysicsProcess(false);
+        var heard = new List<string>();
+        gm.Message += (who, text) => { if (who != null) heard.Add($"{who}: {text}"); };
+        player.SetPhysicsProcess(true);
+
+        // Swimming: float with the eyes above water, then swim into the bank and climb out.
+        Teleport(player, new Vector3(Layout.LakeCenter.X, Layout.WaterLevel - 1.2f, Layout.LakeCenter.Y - 6));
+        player.Rotation = Vector3.Zero; // north, away from the pier
+        await Seconds(1f);
+        Check(player.IsSwimming && player.Head.GlobalPosition.Y > Layout.WaterLevel,
+            $"in deep water the player swims with the eyes above water (eyes {player.Head.GlobalPosition.Y:F2}, water {Layout.WaterLevel:F2})");
+        Input.ActionPress("move_forward");
+        float swimT = 0;
+        while (swimT < 14 && (player.IsSwimming || player.GlobalPosition.Y < Layout.WaterLevel)) { await Seconds(0.25f); swimT += 0.25f; }
+        Input.ActionRelease("move_forward");
+        Check(!player.IsSwimming && player.GlobalPosition.Y > Layout.WaterLevel - 0.1f,
+            $"swimming into the bank climbs out ({swimT:F1} s)");
+
+        var open = Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z);
+        Vector3 Ahead(float m) => Terrain.OnGround(open.X, open.Z - m) + Vector3.Up * 0.02f;
+
+        // Antler Hollow cannot move while the flashlight is on it.
+        var antler = level.Creatures.FirstOrDefault(c => c.Spec.Name == "Antler Hollow");
+        if (antler != null)
+        {
+            Teleport(player, open);
+            player.Rotation = Vector3.Zero;
+            player.Head.Rotation = Vector3.Zero;
+            player.Flashlight.SetBattery(1);
+            player.Flashlight.SetOn(true);
+            antler.TestReset(Ahead(12), CreatureState.Patrol);
+            antler.SetPhysicsProcess(true);
+            await Seconds(0.4f);
+            var lit = antler.GlobalPosition;
+            await Seconds(1f);
+            Check(antler.IsFrozen && antler.GlobalPosition.DistanceTo(lit) < 0.05f, "Antler Hollow can't move while the flashlight is on it");
+            player.Flashlight.SetOn(false);
+            await Seconds(1.2f);
+            Check(antler.GlobalPosition.DistanceTo(lit) > 0.2f, $"Antler Hollow moves again in the dark ({antler.GlobalPosition.DistanceTo(lit):F2} m)");
+            antler.SetPhysicsProcess(false);
+            antler.TestReset(Terrain.OnGround(-26, 40), CreatureState.Patrol);
+        }
+
+        // The Watcher: crouching past is safe; walking close makes her lunge. Alleyana shouts.
+        var watcher = level.Creatures.FirstOrDefault(c => c.Spec.Name == "The Watcher");
+        if (watcher != null)
+        {
+            Teleport(player, open);
+            player.Rotation = Vector3.Zero;
+            watcher.TestReset(Terrain.OnGround(open.X + 5, open.Z - 3), CreatureState.Rooted);
+            watcher.SetPhysicsProcess(true);
+            Input.ActionPress("crouch");
+            Input.ActionPress("move_forward");
+            await Seconds(1.5f);
+            Input.ActionRelease("move_forward");
+            Input.ActionRelease("crouch");
+            Check(watcher.State == CreatureState.Rooted, $"crouching past the Watcher doesn't wake her (state {watcher.State})");
+            Input.ActionPress("move_back");
+            await Seconds(0.8f);
+            Input.ActionRelease("move_back");
+            Check(watcher.State == CreatureState.Chase, $"walking near the Watcher makes her lunge (state {watcher.State})");
+            await Seconds(0.2f);
+            // She waits 15 s between warnings, so either chase above may have triggered it.
+            Check(heard.Any(h => h.StartsWith(Companion.FriendName) && (h.Contains("Run") || h.Contains("RUN") || h.Contains("after you"))),
+                $"Alleyana shouts a warning when a chase starts ({string.Join(" | ", heard)})");
+            watcher.SetPhysicsProcess(false);
+            watcher.TestReset(Terrain.OnGround(25, -23), CreatureState.Rooted);
+        }
+
+        // A spare battery refills the flashlight.
+        var battery = GetTree().GetNodesInGroup("batteries").OfType<Pickup>()
+            .OrderBy(b => b.GlobalPosition.DistanceTo(Layout.Campfire)).FirstOrDefault();
+        if (battery != null)
+        {
+            player.Flashlight.SetBattery(0.2f);
+            Teleport(player, battery.GlobalPosition);
+            await Seconds(0.4f);
+            bool taken = !IsInstanceValid(battery) || battery.IsQueuedForDeletion();
+            Check(player.Flashlight.Battery > 0.99f && taken,
+                $"a spare battery refills the flashlight ({player.Flashlight.Battery:F2})");
+        }
+
+        // Pause and resume.
+        gm.TogglePause();
+        Check(gm.State == GameState.Paused && GetTree().Paused, "Esc pauses the game");
+        gm.TogglePause();
+        Check(gm.State == GameState.Playing && !GetTree().Paused, "Esc again resumes");
+    }
+
+    private async System.Threading.Tasks.Task TestDeathCameraAndRestart(LevelBuilder level, PlayerController player, GameManager gm)
+    {
+        if (gm.State == GameState.Lost && gm.Killer != null)
+        {
+            await Seconds(1.0f);
+            var cam = player.Camera;
+            var want = (gm.Killer.GlobalPosition + Vector3.Up * 1.5f - cam.GlobalPosition).Normalized();
+            float angle = Mathf.RadToDeg((-cam.GlobalTransform.Basis.Z).AngleTo(want));
+            Check(angle < 30, $"the death camera turns to face the creature ({angle:F0}° off)");
+        }
+
+        gm.Restart();
+        await Frames(10);
+        await Seconds(1f);
+        var fresh = GetTree().CurrentScene as LevelBuilder;
+        var gm2 = GameManager.Instance;
+        Check(fresh != null && fresh != level && gm2 != null && gm2.State == GameState.Playing && gm2.Keys == 0 && fresh.Player != null,
+            $"restart starts a fresh game (state {gm2?.State}, keys {gm2?.Keys})");
     }
 
     private async System.Threading.Tasks.Task TestDoor(PlayerController player)
