@@ -49,6 +49,7 @@ public partial class Creature : Node3D
     public bool IsAwake => State is not (CreatureState.Dormant);
     public bool IsFrozen { get; private set; }
     public float Speed { get; private set; }
+    public float MaxChaseSpeed => (Spec.Chase + Spec.SpeedPerKey * GameManager.KeysNeeded) * (Spec.Jerky ? 1.6f : 1f);
 
     public event Action<Creature, CreatureState> StateChanged;
 
@@ -94,7 +95,7 @@ public partial class Creature : Node3D
         }
         _routeIndex = _rng.RandiRange(0, Math.Max(0, Spec.Route.Length - 1));
         GameManager.Instance.KeyCollected += OnKey;
-        if (Spec.WakeAtKeys > 0) SetVisible(false);
+        if (Spec.WakeAtKeys > 0) SetCreatureVisible(false);
         else CallDeferred(MethodName.Wake, false);
     }
 
@@ -113,7 +114,7 @@ public partial class Creature : Node3D
     private void Wake(bool announce)
     {
         if (Spec.Rises) MoveToEmergePoint();
-        SetVisible(true);
+        SetCreatureVisible(true);
         if (announce)
         {
             if (!string.IsNullOrEmpty(Spec.WakeMessage)) GameManager.Instance.Say(null, Spec.WakeMessage);
@@ -147,20 +148,24 @@ public partial class Creature : Node3D
         if (Visual != null) Visual.Position = new Vector3(0, -2.2f, 0);
     }
 
-    private void SetVisible(bool v) => Visible = v;
+    private void SetCreatureVisible(bool v) => Visible = v;
 
     private void SetState(CreatureState s)
     {
         bool changed = s != State;
         State = s;
         _stateTimer = 0;
-        if (changed) StateChanged?.Invoke(this, s);
+        if (changed)
+        {
+            StateChanged?.Invoke(this, s);
+            if (s == CreatureState.Chase) Sfx.Play(SoundSynth.ChaseStinger, -8);
+        }
         switch (s)
         {
             case CreatureState.Patrol: NextPatrolPoint(); break;
             case CreatureState.Investigate:
-            case CreatureState.Search: _agent.TargetPosition = ClampToTerritory(_lastKnown); break;
-            case CreatureState.Rooted: _agent.TargetPosition = GlobalPosition; break;
+            case CreatureState.Search: SetTarget(ClampToTerritory(_lastKnown)); break;
+            case CreatureState.Rooted: SetTarget(GlobalPosition); break;
         }
     }
 
@@ -210,7 +215,7 @@ public partial class Creature : Node3D
         {
             _lastKnown = playerPos;
             if (State != CreatureState.Investigate) SetState(CreatureState.Investigate);
-            else _agent.TargetPosition = ClampToTerritory(_lastKnown);
+            else SetTarget(ClampToTerritory(_lastKnown));
         }
 
         float bonus = Spec.SpeedPerKey * Keys;
@@ -235,7 +240,7 @@ public partial class Creature : Node3D
                 if (inTerritory && _time - _lastSeen <= Spec.LoseSightGrace)
                 {
                     if (_time - _lastSeen < 0.5f) _lastKnown = playerPos;
-                    _agent.TargetPosition = ClampToTerritory(_lastKnown);
+                    SetTarget(ClampToTerritory(_lastKnown));
                 }
                 else SetState(CreatureState.Search);
                 break;
@@ -245,7 +250,7 @@ public partial class Creature : Node3D
                 else if (_agent.IsNavigationFinished())
                 {
                     var r = _lastKnown + new Vector3(_rng.RandfRange(-8, 8), 0, _rng.RandfRange(-8, 8));
-                    _agent.TargetPosition = ClampToTerritory(r);
+                    SetTarget(ClampToTerritory(r));
                 }
                 break;
         }
@@ -333,7 +338,14 @@ public partial class Creature : Node3D
     {
         if (Spec.Route.Length == 0) return;
         _routeIndex = _rng.Randf() < 0.3f ? _rng.RandiRange(0, Spec.Route.Length - 1) : (_routeIndex + 1) % Spec.Route.Length;
-        _agent.TargetPosition = Spec.Route[_routeIndex];
+        SetTarget(Spec.Route[_routeIndex]);
+    }
+
+    /// <summary>Keep targets on the ground even when the player is swimming or on the tower.</summary>
+    private void SetTarget(Vector3 p)
+    {
+        p.Y = Level.Terrain.SampleHeight(p.X, p.Z) + 0.02f;
+        _agent.TargetPosition = p;
     }
 
     private Vector3 ClampToTerritory(Vector3 p)

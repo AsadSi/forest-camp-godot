@@ -15,6 +15,7 @@ public partial class Pickup : Area3D
 
     private Node3D _visual;
     private float _t;
+    private bool _collected;
 
     public static Pickup Create(PickupKind kind, Vector3 at, string landmark = "")
     {
@@ -44,7 +45,10 @@ public partial class Pickup : Area3D
 
     private void OnBody(Node3D body)
     {
-        if (body is not PlayerController player || GameManager.Instance?.State != GameState.Playing) return;
+        if (_collected || body is not PlayerController player || GameManager.Instance?.State != GameState.Playing) return;
+        if (Kind == PickupKind.Battery && (player.Flashlight == null || player.Flashlight.Battery > 0.98f)) return;
+        _collected = true;
+        Monitoring = false;
         if (Kind == PickupKind.Key)
         {
             Sfx.Play(SoundSynth.KeyChime, -4);
@@ -52,7 +56,6 @@ public partial class Pickup : Area3D
         }
         else
         {
-            if (player.Flashlight == null || player.Flashlight.Battery > 0.98f) return; // leave it for later
             player.Flashlight.Recharge();
             Sfx.Play(SoundSynth.Click, -6);
             GameManager.Instance.Say(null, "Fresh battery.");

@@ -11,6 +11,9 @@ public partial class ExitGate : Node3D
     private float _open; // 0 closed .. 1 open
     private bool _opening;
 
+    public float OpenAmount => _open;
+    public bool IsOpen => _open > 0.5f;
+
     public override void _Ready()
     {
         _left = GetNode<Node3D>("LeafLeft");

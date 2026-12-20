@@ -18,6 +18,7 @@ public partial class PlayerController : CharacterBody3D
     public const float SwimSpeed = 2.2f;
     public const float StandEye = 1.65f;
     public const float CrouchEye = 1.0f;
+    private const float MaxStepHeight = 0.55f;
 
     public static float MouseSensitivity = 0.0022f;
 
@@ -173,6 +174,7 @@ public partial class PlayerController : CharacterBody3D
         }
         else if (!IsOnFloor()) v.Y -= 9.8f * dt;
         Velocity = v;
+        TryStepUp(new Vector3(v.X, 0, v.Z) * dt);
         MoveAndSlide();
 
         Noise = !IsMoving ? 0f : IsSwimming ? 0.3f : IsCrouching ? 0.15f : IsSprinting ? 1f : 0.45f;
@@ -184,6 +186,25 @@ public partial class PlayerController : CharacterBody3D
         new Vector2(p.X, p.Z).DistanceTo(Layout.LakeCenter) < Layout.LakeRadius + 6;
 
     private bool InLake() => InLake(GlobalPosition);
+
+    /// <summary>Lift over low porch and cabin thresholds without stepping onto walls or trees.</summary>
+    private void TryStepUp(Vector3 horizontal)
+    {
+        if (!IsOnFloor() || IsSwimming || horizontal.LengthSquared() < 0.000001f || !TestMove(GlobalTransform, horizontal)) return;
+        var raised = GlobalTransform;
+        raised.Origin += Vector3.Up * MaxStepHeight;
+        if (TestMove(raised, horizontal)) return;
+
+        var from = GlobalPosition + horizontal.Normalized() * 0.45f + Vector3.Up * (MaxStepHeight + 0.05f);
+        var query = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * (MaxStepHeight + 0.1f));
+        query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+        if (hit.Count == 0) return;
+        float rise = ((Vector3)hit["position"]).Y - GlobalPosition.Y;
+        var normal = (Vector3)hit["normal"];
+        if (rise >= -0.05f && rise <= MaxStepHeight && normal.AngleTo(Vector3.Up) <= FloorMaxAngle)
+            GlobalPosition = new Vector3(GlobalPosition.X, ((Vector3)hit["position"]).Y + 0.02f, GlobalPosition.Z);
+    }
 
     private void UpdateStamina(float dt)
     {
