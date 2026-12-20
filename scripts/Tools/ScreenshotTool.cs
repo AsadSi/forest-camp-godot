@@ -11,7 +11,7 @@ namespace ForestCamp.Tools;
 /// <summary>
 /// Dev helper: run with "-- --screenshot=path.png" to save one frame and quit.
 /// Optional: --shot-delay=60, --cam=x,y,z,tx,ty,tz, --shot-keys=N,
-/// --shot-mode=title|cabin|tower|companion|dock|win|lost, or --shot-focus=creature-name.
+/// --shot-mode=title|cabin|tower|dock|lineup|win|lost.
 /// </summary>
 public partial class ScreenshotTool : Node
 {
@@ -20,7 +20,6 @@ public partial class ScreenshotTool : Node
     private int _modeAt;
     private float[] _cam;
     private string _mode = "";
-    private string _focus = "";
     private int _keys;
     private Vector3 _cabinCameraAt;
     private Vector3 _cabinCameraTarget;
@@ -34,7 +33,6 @@ public partial class ScreenshotTool : Node
             else if (arg.StartsWith("--shot-delay=")) _framesLeft = arg["--shot-delay=".Length..].ToInt();
             else if (arg.StartsWith("--cam=")) _cam = arg["--cam=".Length..].SplitFloats(",");
             else if (arg.StartsWith("--shot-mode=")) _mode = arg["--shot-mode=".Length..];
-            else if (arg.StartsWith("--shot-focus=")) _focus = arg["--shot-focus=".Length..];
             else if (arg.StartsWith("--shot-keys=")) _keys = arg["--shot-keys=".Length..].ToInt();
         }
         if (_path == null) QueueFree();
@@ -95,7 +93,7 @@ public partial class ScreenshotTool : Node
     }
 
     /// <summary>
-    /// Stands every creature, Alleyana and a 1.75 m player marker in a row at the start clearing,
+    /// Stands the stalker and a 1.75 m player marker side by side at the start clearing,
     /// facing the camera, and prints each one's height (top of its highest bone or mesh).
     /// Use with --cam=0,1.2,52,0,1.2,40 to see them.
     /// </summary>
@@ -108,7 +106,6 @@ public partial class ScreenshotTool : Node
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.6f, 1f), EmissionEnabled = true, Emission = new Color(0.1f, 0.2f, 0.4f) } });
         level.AddChild(marker);
         cast.Add(marker);
-        if (level.GetNodeOrNull<Node3D>(Creatures.Companion.FriendName) is { } friend) cast.Add(friend);
         cast.AddRange(level.Creatures);
         if (level.Player != null) level.Player.Visible = false;
         float x = -(cast.Count - 1) * 1.6f / 2;
@@ -116,7 +113,7 @@ public partial class ScreenshotTool : Node
         {
             n.SetPhysicsProcess(false);
             n.Visible = true;
-            if (n is Creatures.Creature c) c.TestReset(Terrain.OnGround(x, 44), Creatures.CreatureState.Rooted);
+            if (n is Creatures.Creature c) c.TestReset(Terrain.OnGround(x, 44), Creatures.CreatureState.Patrol);
             n.GlobalPosition = Terrain.OnGround(x, 44);
             n.Rotation = Vector3.Zero; // models face +Z, towards the camera at z 52
             if (n is Creatures.Creature cr && cr.Visual != null) { cr.Visual.Position = Vector3.Zero; cr.Visual.Rotation = Vector3.Zero; }
@@ -142,60 +139,11 @@ public partial class ScreenshotTool : Node
                 else top = Mathf.Max(top, (mi.GlobalTransform * mi.Mesh.GetAabb()).End.Y - n.GlobalPosition.Y);
             }
             GD.Print($"LINEUP {n.Name}: {top:F2} m");
-            foreach (var ap in ModelUtil.FindAll<AnimationPlayer>(n))
-            {
-                var cur = ap.CurrentAnimation;
-                GD.Print($"  anim '{cur}' of [{string.Join(", ", ap.GetAnimationList())}] speed={ap.SpeedScale:F2}");
-                if (cur != "")
-                {
-                    var anim = ap.GetAnimation(cur);
-                    int scaleTracks = 0, posTracks = 0;
-                    for (int t = 0; t < anim.GetTrackCount(); t++)
-                    {
-                        if (anim.TrackGetType(t) == Animation.TrackType.Scale3D) scaleTracks++;
-                        if (anim.TrackGetType(t) == Animation.TrackType.Position3D) posTracks++;
-                    }
-                    GD.Print($"  tracks={anim.GetTrackCount()} scale={scaleTracks} position={posTracks} first={anim.TrackGetPath(0)}");
-                }
-            }
-            foreach (var sk in ModelUtil.FindAll<Skeleton3D>(n))
-                GD.Print($"  skeleton {sk.GetPath()} bone0 pose scale={sk.GetBonePoseScale(0)} pos={sk.GetBonePosePosition(0)} rest={sk.GetBoneRest(0).Origin} globalScale={sk.GlobalTransform.Basis.Scale}");
         }
     }
 
     private void SetupCamera()
     {
-        if (!string.IsNullOrEmpty(_focus))
-        {
-            var creature = GetTree().GetNodesInGroup("creatures").OfType<Creature>()
-                .FirstOrDefault(c => c.Spec.Name.Equals(_focus, System.StringComparison.OrdinalIgnoreCase));
-            if (creature != null)
-            {
-                if (GetTree().CurrentScene.GetNodeOrNull<Companion>(Companion.FriendName) is { } companionToHide)
-                    companionToHide.Visible = false;
-                // Use the guaranteed clear player-start area for an unobstructed model portrait.
-                creature.SetPhysicsProcess(false);
-                creature.GlobalPosition = Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z);
-                creature.Rotation = Vector3.Zero;
-                float targetHeight = creature.Spec.EyeHeight * 0.65f;
-                var target = creature.GlobalPosition + Vector3.Up * targetHeight;
-                var cam = MakeCamera(target + new Vector3(2.4f, 0.9f, 4f), target, 52);
-                cam.AddChild(new OmniLight3D { LightEnergy = 2.2f, OmniRange = 9f, LightColor = new Color(0.85f, 0.9f, 1f) });
-                return;
-            }
-            GD.PushWarning($"Screenshot creature not found: {_focus}");
-        }
-
-        if (_mode == "companion" && GetTree().CurrentScene is LevelBuilder companionLevel &&
-            companionLevel.GetNodeOrNull<Companion>(Companion.FriendName) is { } friend)
-        {
-            friend.SetPhysicsProcess(false);
-            var target = friend.GlobalPosition + Vector3.Up * 0.9f;
-            var cam = MakeCamera(target + new Vector3(2.2f, 0.4f, 3.2f), target, 52);
-            cam.AddChild(new OmniLight3D { LightEnergy = 2.2f, OmniRange = 8f });
-            return;
-        }
-
         if (_mode == "dock" && GetTree().CurrentScene is LevelBuilder dockLevel)
         {
             var pier = dockLevel.GetNode<Node3D>("Pier");

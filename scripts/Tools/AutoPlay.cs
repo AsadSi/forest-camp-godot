@@ -82,7 +82,6 @@ public partial class AutoPlay : Node
             c.StateChanged += (cr, s) =>
             {
                 if (s == CreatureState.Chase) { Log($"CHASE starts: {cr.Spec.Name} at {cr.DistanceToPlayer:F1} m"); if (_chasedBy.Add(cr.Spec.Name)) Shot("chase-" + cr.Name); }
-                if (s == CreatureState.Rising) Log($"{cr.Spec.Name} rises");
             };
         _gm.KeyCollected += k => { Log($"KEY {k}/4"); Shot($"key{k}"); };
         _gm.Message += (who, text) => Log($"SAY {(who == null ? "" : who + ": ")}{text}");
@@ -178,9 +177,6 @@ public partial class AutoPlay : Node
         Press("move_back", false);
         bool side = (_sidestep -= dt) > 0;
         Press("move_right", side);
-        // A still Watcher nearby: crouch to sneak past, as the game tells you to.
-        bool watcherNear = _level.Creatures.Any(c => c.Spec.Ambush && c.Visible && c.State == CreatureState.Rooted && c.DistanceToPlayer < 14f);
-        Press("crouch", watcherNear && !ThreatClose());
         Press("sprint", ThreatClose() && _player.Stamina > 0.05f);
     }
 
@@ -200,13 +196,13 @@ public partial class AutoPlay : Node
     {
         foreach (var c in _level.Creatures)
         {
-            if (!c.Visible || c.State == CreatureState.Dormant) continue;
+            
             if (c.DistanceToPlayer < _closest) { _closest = c.DistanceToPlayer; _closestBy = c.Spec.Name; }
         }
         if ((_logTimer -= dt) <= 0)
         {
             _logTimer = 10;
-            var near = _level.Creatures.Where(c => c.Visible && c.State != CreatureState.Dormant)
+            var near = _level.Creatures
                 .Select(c => $"{c.Spec.Name}:{c.State}@{c.DistanceToPlayer:F0}m");
             Log($"t={_time:F0}s keys={_gm.Keys} stamina={_player.Stamina:F2} battery={_player.Flashlight.Battery:F2} | {string.Join(", ", near)}");
         }

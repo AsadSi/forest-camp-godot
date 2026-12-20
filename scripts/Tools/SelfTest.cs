@@ -41,7 +41,7 @@ public partial class SelfTest : Node
         // Keep the camp safe while the test teleports between interaction checks.
         foreach (var creature in level.Creatures) creature.SetPhysicsProcess(false);
 
-        Check(level.Creatures.Count == 4, "all four creatures are configured");
+        Check(level.Creatures.Count == 1, "there is exactly one stalker");
         Check(GetTree().GetNodesInGroup("keys").Count == 4, "four keys are placed");
         Check(GetTree().GetNodesInGroup("batteries").Count == 4, "four batteries are placed");
         Check(GetTree().GetNodesInGroup("doors").Count == 3, "all three cabin doors are interactive");
@@ -62,21 +62,6 @@ public partial class SelfTest : Node
                 $"pier reaches the bank (ground {bank:F2} under the shore end, deck {deckY:F2})");
         }
 
-        // Alleyana: human height and standing on the ground.
-        if (level.GetNodeOrNull<Node3D>("Alleyana") is { } friend)
-        {
-            // Measure where her eyes really are, not a bounding box (helper bones can inflate it).
-            float eyeY = float.NaN;
-            foreach (var sk in ModelUtil.FindAll<Skeleton3D>(friend))
-                for (int i = 0; i < sk.GetBoneCount(); i++)
-                {
-                    string n = sk.GetBoneName(i).ToString().ToLowerInvariant();
-                    if (n.Contains("eye") && !n.Contains("brow") && !n.Contains("lid") && !n.Contains("lash"))
-                        eyeY = (sk.GlobalTransform * sk.GetBoneGlobalPose(i)).Origin.Y - friend.GlobalPosition.Y;
-                }
-            if (float.IsNaN(eyeY)) eyeY = ModelUtil.LocalBounds(friend).Size.Y * 0.935f;
-            Check(eyeY > 1.5f && eyeY < 1.65f, $"Alleyana's eyes are at adult height ({eyeY:F2} m; player's are {PlayerController.StandEye:F2} m)");
-        }
 
         await Seconds(1.5f);
         float ground = Terrain.SampleHeight(player.GlobalPosition.X, player.GlobalPosition.Z);
@@ -108,8 +93,6 @@ public partial class SelfTest : Node
     private async System.Threading.Tasks.Task TestMechanics(LevelBuilder level, PlayerController player, GameManager gm)
     {
         foreach (var c in level.Creatures) c.SetPhysicsProcess(false);
-        var heard = new List<string>();
-        gm.Message += (who, text) => { if (who != null) heard.Add($"{who}: {text}"); };
         player.SetPhysicsProcess(true);
 
         // Swimming: float with the eyes above water, then swim into the bank and climb out.
@@ -150,30 +133,28 @@ public partial class SelfTest : Node
             antler.TestReset(Terrain.OnGround(-26, 40), CreatureState.Patrol);
         }
 
-        // The Watcher: crouching past is safe; walking close makes her lunge. Alleyana shouts.
-        var watcher = level.Creatures.FirstOrDefault(c => c.Spec.Name == "The Watcher");
-        if (watcher != null)
+        // Hearing: crouching close behind it stays unheard; walking gets its attention.
+        if (antler != null)
         {
             Teleport(player, open);
             player.Rotation = Vector3.Zero;
-            watcher.TestReset(Terrain.OnGround(open.X + 5, open.Z - 3), CreatureState.Rooted);
-            watcher.SetPhysicsProcess(true);
+            player.Flashlight.SetOn(false);
+            antler.TestReset(Ahead(4), CreatureState.Patrol);
+            antler.Rotation = new Vector3(0, Mathf.Pi, 0); // facing away from the player (it can't see us)
+            antler.SetPhysicsProcess(true);
             Input.ActionPress("crouch");
-            Input.ActionPress("move_forward");
-            await Seconds(1.5f);
-            Input.ActionRelease("move_forward");
+            Input.ActionPress("move_left");
+            await Seconds(0.6f);
+            Input.ActionRelease("move_left");
             Input.ActionRelease("crouch");
-            Check(watcher.State == CreatureState.Rooted, $"crouching past the Watcher doesn't wake her (state {watcher.State})");
-            Input.ActionPress("move_back");
-            await Seconds(0.8f);
-            Input.ActionRelease("move_back");
-            Check(watcher.State == CreatureState.Chase, $"walking near the Watcher makes her lunge (state {watcher.State})");
+            Check(antler.State == CreatureState.Patrol, $"crouching close behind the stalker stays unheard (state {antler.State})");
+            Input.ActionPress("move_right");
+            await Seconds(0.6f);
+            Input.ActionRelease("move_right");
+            Check(antler.State is CreatureState.Investigate or CreatureState.Chase, $"walking close makes the stalker notice (state {antler.State})");
             await Seconds(0.2f);
-            // She waits 15 s between warnings, so either chase above may have triggered it.
-            Check(heard.Any(h => h.StartsWith(Companion.FriendName) && (h.Contains("Run") || h.Contains("RUN") || h.Contains("after you"))),
-                $"Alleyana shouts a warning when a chase starts ({string.Join(" | ", heard)})");
-            watcher.SetPhysicsProcess(false);
-            watcher.TestReset(Terrain.OnGround(25, -23), CreatureState.Rooted);
+            antler.SetPhysicsProcess(false);
+            antler.TestReset(Terrain.OnGround(4, -34), CreatureState.Patrol);
         }
 
         // A spare battery refills the flashlight.
@@ -309,7 +290,6 @@ public partial class SelfTest : Node
             Check(gm.Keys == i + 1, $"collecting {keys[i].Landmark} key increments score to {i + 1}");
         }
         Check(gm.Keys == GameManager.KeysNeeded, "collecting all four keys reaches the required score");
-        Check(level.Creatures.All(c => c.IsAwake && c.Visible), "each key wakes its configured creature");
         await Seconds(3f);
         Check(level.Gate.IsOpen && level.Gate.OpenAmount > 0.95f, "collecting all keys opens the gate");
 
@@ -321,35 +301,25 @@ public partial class SelfTest : Node
 
     private async System.Threading.Tasks.Task TestCreatureMovementAndCatch(LevelBuilder level, PlayerController player, GameManager gm)
     {
-        var zombie = level.Creatures.FirstOrDefault(c => c.Spec.Name == "The Dead Camper");
-        Check(zombie != null, "creature movement test has the Dead Camper");
-        if (zombie == null) return;
+        var stalker = level.Creatures.FirstOrDefault();
+        Check(stalker != null, "the stalker exists");
+        if (stalker == null) return;
 
         Teleport(player, Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z));
-        zombie.GlobalPosition = Terrain.OnGround(-5, -38) + Vector3.Up * 0.02f;
-        zombie.SetPhysicsProcess(true);
+        stalker.GlobalPosition = Terrain.OnGround(-5, -38) + Vector3.Up * 0.02f;
+        stalker.SetPhysicsProcess(true);
         await Seconds(0.5f);
-        var start = zombie.GlobalPosition;
+        var start = stalker.GlobalPosition;
         await Seconds(1.5f);
-        float moved = zombie.GlobalPosition.DistanceTo(start);
-        Check(moved > 0.15f, $"creature moves on the navmesh ({moved:F2} m)" + (moved > 0.15f ? "" : " " + zombie.DebugInfo));
-        float zg = GroundUnder(zombie);
-        Check(Mathf.Abs(zombie.GlobalPosition.Y - zg) < 0.08f, $"walking creature stands on the ground (feet {zombie.GlobalPosition.Y:F2}, ground {zg:F2})");
+        float moved = stalker.GlobalPosition.DistanceTo(start);
+        Check(moved > 0.15f, $"creature moves on the navmesh ({moved:F2} m)" + (moved > 0.15f ? "" : " " + stalker.DebugInfo));
+        float zg = GroundUnder(stalker);
+        Check(Mathf.Abs(stalker.GlobalPosition.Y - zg) < 0.08f, $"walking creature stands on the ground (feet {stalker.GlobalPosition.Y:F2}, ground {zg:F2})");
 
-        if (level.GetNodeOrNull<Node3D>("Alleyana") is { } friend)
-        {
-            friend.SetPhysicsProcess(true);
-            Teleport(player, Terrain.OnGround(Layout.PlayerStart.X + 10, Layout.PlayerStart.Z - 12));
-            var fStart = friend.GlobalPosition;
-            await Seconds(2.5f);
-            float fg = GroundUnder(friend);
-            Check(friend.GlobalPosition.DistanceTo(fStart) > 1f && Mathf.Abs(friend.GlobalPosition.Y - fg) < 0.08f,
-                $"Alleyana follows with her feet on the ground (feet {friend.GlobalPosition.Y:F2}, ground {fg:F2})");
-        }
 
-        zombie.GlobalPosition = player.GlobalPosition + Vector3.Right;
+        stalker.GlobalPosition = player.GlobalPosition + Vector3.Right;
         await Seconds(0.2f);
-        Check(gm.State == GameState.Lost && gm.CaughtBy == "The Dead Camper",
+        Check(gm.State == GameState.Lost && gm.CaughtBy == Characters.AntlerHollow,
             "a creature one metre away causes a named game over");
     }
 
