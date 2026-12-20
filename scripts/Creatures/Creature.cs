@@ -84,8 +84,21 @@ public partial class Creature : Node3D
             if (_anim != null)
             {
                 string best = null;
+                int bestTracks = 0;
+                var animRoot = _anim.GetNodeOrNull(_anim.RootNode);
                 foreach (var a in _anim.GetAnimationList())
-                    if (a != "RESET" && (best == null || _anim.GetAnimation(a).GetTrackCount() > _anim.GetAnimation(best).GetTrackCount())) best = a;
+                {
+                    if (a == "RESET") continue;
+                    // Count only tracks whose target still exists (multi-character files are trimmed).
+                    var anim = _anim.GetAnimation(a);
+                    int live = 0;
+                    for (int t = 0; t < anim.GetTrackCount(); t++)
+                    {
+                        var path = anim.TrackGetPath(t);
+                        if (animRoot?.GetNodeOrNull(new NodePath(path.GetConcatenatedNames())) != null) live++;
+                    }
+                    if (live > bestTracks) { bestTracks = live; best = a; }
+                }
                 if (best != null)
                 {
                     _anim.GetAnimation(best).LoopMode = Animation.LoopModeEnum.Linear;
@@ -286,7 +299,7 @@ public partial class Creature : Node3D
         var pos = GlobalPosition + flat.Normalized() * stepLen;
         // Stay glued to the navigation mesh surface.
         pos = NavigationServer3D.MapGetClosestPoint(GetWorld3D().NavigationMap, pos);
-        GlobalPosition = pos;
+        GlobalPosition = Level.GroundSnap.Snap(this, pos);
         Speed = stepLen / dt;
         FaceDirection(flat, dt, 300);
 

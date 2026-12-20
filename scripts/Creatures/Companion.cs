@@ -61,7 +61,7 @@ public partial class Companion : Node3D
                 {
                     float want = distance > 8f ? 6.0f : 3.2f;
                     float step = Mathf.Min(to.Length(), want * dt);
-                    GlobalPosition = NavigationServer3D.MapGetClosestPoint(map, GlobalPosition + to.Normalized() * step);
+                    GlobalPosition = Level.GroundSnap.Snap(this, NavigationServer3D.MapGetClosestPoint(map, GlobalPosition + to.Normalized() * step));
                     Face(to, dt);
                 }
             }
@@ -93,7 +93,7 @@ public partial class Companion : Node3D
     {
         var behind = _player.GlobalPosition + _player.GlobalTransform.Basis.Z * 6f;
         var p = NavigationServer3D.MapGetClosestPoint(GetWorld3D().NavigationMap, behind);
-        if (p.DistanceTo(behind) < 4f && !InView(p)) GlobalPosition = p;
+        if (p.DistanceTo(behind) < 4f && !InView(p)) GlobalPosition = Level.GroundSnap.Snap(this, p);
     }
 
     private void TickHints(float dt)
