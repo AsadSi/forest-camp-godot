@@ -61,7 +61,9 @@ public partial class Companion : Node3D
                 {
                     float want = distance > 8f ? 6.0f : 3.2f;
                     float step = Mathf.Min(to.Length(), want * dt);
-                    GlobalPosition = Level.GroundSnap.Snap(this, NavigationServer3D.MapGetClosestPoint(map, GlobalPosition + to.Normalized() * step));
+                    var stepTo = GlobalPosition + to.Normalized() * step;
+                    var onNav = NavigationServer3D.MapGetClosestPoint(map, new Vector3(stepTo.X, next.Y, stepTo.Z));
+                    GlobalPosition = Level.GroundSnap.Snap(this, new Vector3(onNav.X, stepTo.Y, onNav.Z));
                     Face(to, dt);
                 }
             }

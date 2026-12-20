@@ -49,6 +49,7 @@ public partial class Creature : Node3D
     public bool IsAwake => State is not (CreatureState.Dormant);
     public bool IsFrozen { get; private set; }
     public float Speed { get; private set; }
+    public string DebugInfo => $"game={GameManager.Instance?.State} paused={GetTree().Paused} speed={Speed:F2} dist={DistanceToPlayer:F1} state={State} frozen={IsFrozen} finished={_agent?.IsNavigationFinished()} target={_agent?.TargetPosition} next={_agent?.GetNextPathPosition()} pos={GlobalPosition} proc={IsPhysicsProcessing()} visible={Visible}";
     public float MaxChaseSpeed => (Spec.Chase + Spec.SpeedPerKey * GameManager.KeysNeeded) * (Spec.Jerky ? 1.6f : 1f);
 
     public event Action<Creature, CreatureState> StateChanged;
@@ -298,8 +299,10 @@ public partial class Creature : Node3D
         float stepLen = Mathf.Min(flat.Length(), speed * dt);
         var pos = GlobalPosition + flat.Normalized() * stepLen;
         // Stay glued to the navigation mesh surface.
-        pos = NavigationServer3D.MapGetClosestPoint(GetWorld3D().NavigationMap, pos);
-        GlobalPosition = Level.GroundSnap.Snap(this, pos);
+        // Stay on the navigation mesh sideways (search at the path's height: the navmesh can float
+        // above the ground on slopes), then stand on the real ground.
+        var onNav = NavigationServer3D.MapGetClosestPoint(GetWorld3D().NavigationMap, new Vector3(pos.X, next.Y, pos.Z));
+        GlobalPosition = Level.GroundSnap.Snap(this, new Vector3(onNav.X, pos.Y, onNav.Z));
         Speed = stepLen / dt;
         FaceDirection(flat, dt, 300);
 

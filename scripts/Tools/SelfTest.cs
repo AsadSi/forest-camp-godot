@@ -219,7 +219,7 @@ public partial class SelfTest : Node
         var start = zombie.GlobalPosition;
         await Seconds(1.5f);
         float moved = zombie.GlobalPosition.DistanceTo(start);
-        Check(moved > 0.15f, $"creature moves on the navmesh ({moved:F2} m)");
+        Check(moved > 0.15f, $"creature moves on the navmesh ({moved:F2} m)" + (moved > 0.15f ? "" : " " + zombie.DebugInfo));
         float zg = GroundUnder(zombie);
         Check(Mathf.Abs(zombie.GlobalPosition.Y - zg) < 0.08f, $"walking creature stands on the ground (feet {zombie.GlobalPosition.Y:F2}, ground {zg:F2})");
 
