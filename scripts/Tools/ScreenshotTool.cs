@@ -144,6 +144,24 @@ public partial class ScreenshotTool : Node
 
     private void SetupCamera()
     {
+        if (_mode == "pine" && GetTree().CurrentScene is LevelBuilder pineLevel)
+        {
+            // The downloaded (green) pine nearest the start, seen from the ground 4 m away.
+            var start = Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z);
+            var pine = pineLevel.GetNode("Trees").GetChildren().OfType<Node3D>()
+                .Where(t => t.Name.ToString().StartsWith("Pine") && !t.Name.ToString().StartsWith("PineA") && !t.Name.ToString().StartsWith("PineB") && !t.Name.ToString().StartsWith("PineC"))
+                .OrderBy(t => t.GlobalPosition.DistanceTo(start)).FirstOrDefault();
+            if (pine != null)
+            {
+                var at = pine.GlobalPosition + new Vector3(4, 0, 0);
+                at = Terrain.OnGround(at.X, at.Z) + Vector3.Up * 0.6f;
+                var cam = MakeCamera(at, pine.GlobalPosition + Vector3.Up * 1.2f, 70);
+                cam.AddChild(new OmniLight3D { LightEnergy = 2f, OmniRange = 10f });
+                GD.Print($"PINE {pine.Name} at {pine.GlobalPosition}, ground there {Terrain.SampleHeight(pine.GlobalPosition.X, pine.GlobalPosition.Z):F2}, model offset {((Node3D)pine.GetChild(0)).Position}, scale {((Node3D)pine.GetChild(0)).Scale}");
+            }
+            return;
+        }
+
         if (_mode == "dock" && GetTree().CurrentScene is LevelBuilder dockLevel)
         {
             var pier = dockLevel.GetNode<Node3D>("Pier");
