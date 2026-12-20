@@ -148,7 +148,7 @@ public partial class PlayerController : CharacterBody3D
         // W/S directly control climbing; there is no timed path or automatic traversal.
         if (NearLadder != null)
         {
-            if (NearLadder.AtBottom(GlobalPosition) && input.Y < -0.5f) { StartClimb(NearLadder); return; }
+            if (NearLadder.AtBottom(GlobalPosition) && input.Y < -0.5f && NearLadder.FacedBy(-GlobalTransform.Basis.Z)) { StartClimb(NearLadder); return; }
             if (NearLadder.AtTop(GlobalPosition) && input.Y > 0.5f) { StartClimb(NearLadder); return; }
         }
 

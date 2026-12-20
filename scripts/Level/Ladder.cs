@@ -18,6 +18,14 @@ public partial class Ladder : Node3D
     public override void _Ready() => AddToGroup("ladders");
 
     public bool AtBottom(Vector3 p) => Near(p, Bottom, 1.2f);
+
+    /// <summary>Is <paramref name="forward"/> pointing at the ladder? Stops you re-climbing as you walk away.</summary>
+    public bool FacedBy(Vector3 forward)
+    {
+        var toLadder = new Vector3(Hatch.X - Bottom.X, 0, Hatch.Z - Bottom.Z).Normalized();
+        forward.Y = 0;
+        return forward.Normalized().Dot(toLadder) > 0.35f;
+    }
     public bool AtTop(Vector3 p) => Near(p, TopExit, 1.5f) || Near(p, Hatch, 1.0f) || Near(p, Head, 1.0f);
 
     private static bool Near(Vector3 p, Vector3 t, float r) =>
