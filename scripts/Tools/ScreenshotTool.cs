@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using ForestCamp.Creatures;
 using ForestCamp.Game;
@@ -80,6 +81,9 @@ public partial class ScreenshotTool : Node
                 break;
             case "tower":
                 break; // SetupCamera places a low interior camera below the roof.
+            case "lineup":
+                Lineup(level);
+                break;
             case "win":
                 gm.Win();
                 break;
@@ -87,6 +91,75 @@ public partial class ScreenshotTool : Node
                 var creature = level?.Creatures.FirstOrDefault();
                 if (creature != null) gm.Lose(creature.Spec.Name, creature);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Stands every creature, Alleyana and a 1.75 m player marker in a row at the start clearing,
+    /// facing the camera, and prints each one's height (top of its highest bone or mesh).
+    /// Use with --cam=0,1.2,52,0,1.2,40 to see them.
+    /// </summary>
+    private void Lineup(LevelBuilder level)
+    {
+        if (level == null) return;
+        var cast = new List<Node3D>();
+        var marker = new Node3D { Name = "PlayerMarker" };
+        marker.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.3f, Height = 1.75f }, Position = Vector3.Up * 0.875f,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.6f, 1f), EmissionEnabled = true, Emission = new Color(0.1f, 0.2f, 0.4f) } });
+        level.AddChild(marker);
+        cast.Add(marker);
+        if (level.GetNodeOrNull<Node3D>(Creatures.Companion.FriendName) is { } friend) cast.Add(friend);
+        cast.AddRange(level.Creatures);
+        if (level.Player != null) level.Player.Visible = false;
+        float x = -(cast.Count - 1) * 1.6f / 2;
+        foreach (var n in cast)
+        {
+            n.SetPhysicsProcess(false);
+            n.Visible = true;
+            if (n is Creatures.Creature c) c.TestReset(Terrain.OnGround(x, 44), Creatures.CreatureState.Rooted);
+            n.GlobalPosition = Terrain.OnGround(x, 44);
+            n.Rotation = Vector3.Zero; // models face +Z, towards the camera at z 52
+            if (n is Creatures.Creature cr && cr.Visual != null) { cr.Visual.Position = Vector3.Zero; cr.Visual.Rotation = Vector3.Zero; }
+            x += 1.6f;
+        }
+        CallDeferred(MethodName.ReportHeights, new Godot.Collections.Array<Node3D>(cast));
+    }
+
+    private void ReportHeights(Godot.Collections.Array<Node3D> cast)
+    {
+        foreach (var n in cast)
+        {
+            float top = 0;
+            foreach (var mi in ModelUtil.FindAll<MeshInstance3D>(n))
+            {
+                if (mi.Skin != null && mi.GetParent() is Skeleton3D sk)
+                    for (int i = 0; i < sk.GetBoneCount(); i++)
+                    {
+                        string bn = sk.GetBoneName(i).ToString().ToLowerInvariant();
+                        if (bn.Contains("effect") || bn.Contains("ponytail") || bn.Contains("hair")) continue;
+                        top = Mathf.Max(top, (sk.GlobalTransform * sk.GetBoneGlobalPose(i)).Origin.Y - n.GlobalPosition.Y);
+                    }
+                else top = Mathf.Max(top, (mi.GlobalTransform * mi.Mesh.GetAabb()).End.Y - n.GlobalPosition.Y);
+            }
+            GD.Print($"LINEUP {n.Name}: {top:F2} m");
+            foreach (var ap in ModelUtil.FindAll<AnimationPlayer>(n))
+            {
+                var cur = ap.CurrentAnimation;
+                GD.Print($"  anim '{cur}' of [{string.Join(", ", ap.GetAnimationList())}] speed={ap.SpeedScale:F2}");
+                if (cur != "")
+                {
+                    var anim = ap.GetAnimation(cur);
+                    int scaleTracks = 0, posTracks = 0;
+                    for (int t = 0; t < anim.GetTrackCount(); t++)
+                    {
+                        if (anim.TrackGetType(t) == Animation.TrackType.Scale3D) scaleTracks++;
+                        if (anim.TrackGetType(t) == Animation.TrackType.Position3D) posTracks++;
+                    }
+                    GD.Print($"  tracks={anim.GetTrackCount()} scale={scaleTracks} position={posTracks} first={anim.TrackGetPath(0)}");
+                }
+            }
+            foreach (var sk in ModelUtil.FindAll<Skeleton3D>(n))
+                GD.Print($"  skeleton {sk.GetPath()} bone0 pose scale={sk.GetBonePoseScale(0)} pos={sk.GetBonePosePosition(0)} rest={sk.GetBoneRest(0).Origin} globalScale={sk.GlobalTransform.Basis.Scale}");
         }
     }
 

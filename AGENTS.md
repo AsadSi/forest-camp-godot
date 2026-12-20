@@ -13,6 +13,8 @@ Run `export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` first.
 | Self-test (must pass before every commit) | `godot-mono --headless --path . -- --selftest` |
 | One screenshot | `godot-mono --path . -- --screenshot=/abs/out.png --shot-delay=90 [--cam=x,y,z,tx,ty,tz]` |
 | Bot playthrough (all keys, ladder, pier, escape; screenshots + log in `screenshots/autoplay/`) | `godot-mono --path . -- --autoplay --autoplay-speed=2` |
+| Test field (all characters side by side on a 1 m grid; Tab = night lighting) | `godot-mono --path . res://scenes/TestField.tscn` |
+| Character lineup heights (prints `LINEUP name: x m`) | `godot-mono --path . -- --screenshot=/abs/out.png --shot-delay=120 --shot-keys=4 --shot-mode=lineup --cam=0,1.3,53.5,0,1.3,44` |
 | Play | `godot-mono --path .` |
 | Rebuild generated models | `blender -b --factory-startup --python tools/blender/build_props.py` (also `build_monsters.py`, `convert_models.py`) |
 
