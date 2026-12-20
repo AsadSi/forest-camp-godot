@@ -52,6 +52,22 @@ public partial class SelfTest : Node
         float deckY = deck == null ? float.NaN : ModelUtil.WorldBounds(deck).End.Y;
         Check(deck != null && Mathf.Abs(deckY - (Layout.WaterLevel + LevelBuilder.PierDeckAboveWater)) < 0.03f,
             $"dock deck sits just above the water (y {deckY:F2}, target {Layout.WaterLevel + LevelBuilder.PierDeckAboveWater:F2})");
+        if (deck != null)
+        {
+            // The shore end of the deck must rest on the bank, not stop over water.
+            var b = ModelUtil.WorldBounds(deck);
+            float landX = b.End.X - 0.3f;
+            float bank = Terrain.SampleHeight(landX, b.GetCenter().Z);
+            Check(bank > Layout.WaterLevel + 0.05f && bank > deckY - 0.25f,
+                $"pier reaches the bank (ground {bank:F2} under the shore end, deck {deckY:F2})");
+        }
+
+        // Alleyana: human height and standing on the ground.
+        if (level.GetNodeOrNull<Node3D>("Alleyana") is { } friend)
+        {
+            var friendBox = ModelUtil.LocalBounds(friend);
+            Check(friendBox.Size.Y > 1.55f && friendBox.Size.Y < 1.85f, $"Alleyana is human height ({friendBox.Size.Y:F2} m)");
+        }
 
         await Seconds(1.5f);
         float ground = Terrain.SampleHeight(player.GlobalPosition.X, player.GlobalPosition.Z);
@@ -175,6 +191,19 @@ public partial class SelfTest : Node
         await Seconds(1.5f);
         float moved = zombie.GlobalPosition.DistanceTo(start);
         Check(moved > 0.15f, $"creature moves on the navmesh ({moved:F2} m)");
+        float zg = GroundUnder(zombie);
+        Check(Mathf.Abs(zombie.GlobalPosition.Y - zg) < 0.08f, $"walking creature stands on the ground (feet {zombie.GlobalPosition.Y:F2}, ground {zg:F2})");
+
+        if (level.GetNodeOrNull<Node3D>("Alleyana") is { } friend)
+        {
+            friend.SetPhysicsProcess(true);
+            Teleport(player, Terrain.OnGround(Layout.PlayerStart.X + 10, Layout.PlayerStart.Z - 12));
+            var fStart = friend.GlobalPosition;
+            await Seconds(2.5f);
+            float fg = GroundUnder(friend);
+            Check(friend.GlobalPosition.DistanceTo(fStart) > 1f && Mathf.Abs(friend.GlobalPosition.Y - fg) < 0.08f,
+                $"Alleyana follows with her feet on the ground (feet {friend.GlobalPosition.Y:F2}, ground {fg:F2})");
+        }
 
         zombie.GlobalPosition = player.GlobalPosition + Vector3.Right;
         await Seconds(0.2f);
@@ -220,6 +249,15 @@ public partial class SelfTest : Node
             if (p.Y > groundY + 0.02f) { floating++; if (floating <= 3) GD.Print($"  floating tree at {p} (ground {groundY:F2})"); }
         }
         Check(total > 500 && floating == 0, $"all {total} trees touch the ground ({floating} floating)");
+    }
+
+    private float GroundUnder(Node3D who)
+    {
+        var p = who.GlobalPosition;
+        var q = PhysicsRayQueryParameters3D.Create(p + Vector3.Up * 1f, p + Vector3.Down * 3f);
+        if (GetTree().GetFirstNodeInGroup("player") is CollisionObject3D pl) q.Exclude = new Godot.Collections.Array<Rid> { pl.GetRid() };
+        var hit = who.GetWorld3D().DirectSpaceState.IntersectRay(q);
+        return hit.Count > 0 ? ((Vector3)hit["position"]).Y : Terrain.SampleHeight(p.X, p.Z);
     }
 
     private void Check(bool ok, string what)
