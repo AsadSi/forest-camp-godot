@@ -44,7 +44,7 @@ public static class SoundSynth
         return Normalize(d, 0.9f);
     });
 
-    /// <summary>Wet slap step for The Drowned.</summary>
+    /// <summary>Wet slap step (swimming, wading).</summary>
     public static AudioStreamWav WetStep => Get("WetStep", () =>
     {
         var d = Buffer(0.4f, out var rng, 7);
@@ -161,25 +161,6 @@ public static class SoundSynth
         return Normalize(d, 0.95f);
     });
 
-    /// <summary>Distant, inhuman howl played when a creature wakes.</summary>
-    public static AudioStreamWav Howl => Get("Howl", () =>
-    {
-        var d = Buffer(3.5f, out var rng, 13);
-        var lp = new OnePole(); var svf = new Svf();
-        float phase = 0f;
-        for (int i = 0; i < d.Length; i++)
-        {
-            float t = i / (float)Rate;
-            float pitch = Lerp(170f, 320f, MathF.Sin(Clamp01(t / 3.5f) * MathF.PI)) * (1f + 0.02f * MathF.Sin(t * 31f));
-            phase = (phase + pitch / Rate) % 1f;
-            float voice = MathF.Sin(Tau * phase) + 0.4f * MathF.Sin(Tau * phase * 2.01f) + 0.25f * (phase * 2f - 1f);
-            float breath = svf.Band(Noise(rng), pitch * 3f, 0.2f) * 0.5f;
-            float env = Clamp01(t / 0.6f) * Clamp01((3.5f - t) / 1.2f);
-            d[i] = lp.Low(voice + breath, 1600f) * env;
-        }
-        return Normalize(d, 0.9f);
-    });
-
     /// <summary>Low beating drone with a whispering hiss (The Counselor's presence).</summary>
     public static AudioStreamWav Drone => Get("Drone", () =>
     {
@@ -191,28 +172,6 @@ public static class SoundSynth
             float hum = MathF.Sin(Tau * 55f * t) + MathF.Sin(Tau * 55.75f * t) + 0.5f * MathF.Sin(Tau * 82.5f * t);
             float whisper = svf.Band(Noise(rng), 2200f + 800f * MathF.Sin(t * 0.9f), 0.25f) * (0.5f + 0.5f * MathF.Sin(t * 1.7f));
             d[i] = hum * 0.35f + whisper * 0.6f;
-        }
-        return Loopable(Normalize(d, 0.7f));
-    });
-
-    /// <summary>Bubbling, gurgling loop (The Drowned).</summary>
-    public static AudioStreamWav Gurgle => Get("Gurgle", () =>
-    {
-        var d = Buffer(6f, out var rng, 19);
-        float next = 0f;
-        var lp = new OnePole();
-        for (int i = 0; i < d.Length; i++) d[i] = lp.Low(Noise(rng), 300f) * 0.2f;
-        while (next < 5.8f)
-        {
-            // Each bubble is a short rising sine chirp.
-            int start = (int)(next * Rate);
-            float f0 = 250f + (float)rng.NextDouble() * 500f;
-            for (int j = 0; j < Rate * 0.06f && start + j < d.Length; j++)
-            {
-                float t = j / (float)Rate;
-                d[start + j] += MathF.Sin(Tau * f0 * (1f + 8f * t) * t) * Env(t, 0.001f, 0.02f) * 0.6f;
-            }
-            next += 0.03f + (float)rng.NextDouble() * 0.25f;
         }
         return Loopable(Normalize(d, 0.7f));
     });
