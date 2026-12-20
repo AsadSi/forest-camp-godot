@@ -48,7 +48,7 @@ public partial class Pickup : Area3D
         if (_collected || body is not PlayerController player || GameManager.Instance?.State != GameState.Playing) return;
         if (Kind == PickupKind.Battery && (player.Flashlight == null || player.Flashlight.Battery > 0.98f)) return;
         _collected = true;
-        Monitoring = false;
+        SetDeferred(Area3D.PropertyName.Monitoring, false);
         if (Kind == PickupKind.Key)
         {
             Sfx.Play(SoundSynth.KeyChime, -4);

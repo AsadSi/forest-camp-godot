@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
+using ForestCamp.Creatures;
+using ForestCamp.Game;
 using ForestCamp.Level;
 using ForestCamp.Player;
 using Godot;
@@ -6,7 +9,7 @@ using Godot;
 namespace ForestCamp.Tools;
 
 /// <summary>
-/// Automated checks. Run: godot-mono --headless --path . -- --selftest
+/// Automated gameplay checks. Run: godot-mono --headless --path . -- --selftest
 /// Prints PASS/FAIL lines and exits with code 0 (all passed) or 1.
 /// </summary>
 public partial class SelfTest : Node
@@ -16,16 +19,39 @@ public partial class SelfTest : Node
     public override async void _Ready()
     {
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--selftest") < 0) { QueueFree(); return; }
+        try { await Run(); }
+        catch (System.Exception e)
+        {
+            Check(false, "self-test completed without an exception: " + e.Message);
+            GD.PrintErr(e);
+            Finish();
+        }
+    }
+
+    private async System.Threading.Tasks.Task Run()
+    {
         await Frames(10);
         var level = GetTree().CurrentScene as LevelBuilder;
         var player = level?.Player;
-        Check(player != null, "level builds a player");
-        if (player == null) { Finish(); return; }
+        var gm = GameManager.Instance;
+        Check(player != null && gm != null, "level builds a player and game manager");
+        if (player == null || gm == null) { Finish(); return; }
+        if (gm.State != GameState.Playing) gm.StartGame();
+
+        // Keep the camp safe while the test teleports between interaction checks.
+        foreach (var creature in level.Creatures) creature.SetPhysicsProcess(false);
+
+        Check(level.Creatures.Count == 4, "all four creatures are configured");
+        Check(GetTree().GetNodesInGroup("keys").Count == 4, "four keys are placed");
+        Check(GetTree().GetNodesInGroup("batteries").Count == 4, "four batteries are placed");
+        Check(GetTree().GetNodesInGroup("doors").Count == 3, "all three cabin doors are interactive");
+        Check(level.Navigation?.NavigationMesh?.GetPolygonCount() > 0,
+            $"runtime navmesh exists ({level.Navigation?.NavigationMesh?.GetPolygonCount() ?? 0} polygons)");
 
         await Seconds(1.5f);
         float ground = Terrain.SampleHeight(player.GlobalPosition.X, player.GlobalPosition.Z);
         Check(player.IsOnFloor() && Mathf.Abs(player.GlobalPosition.Y - ground) < 0.15f,
-              $"player stands on the ground (y {player.GlobalPosition.Y:F2}, ground {ground:F2})");
+            $"player stands on the ground (y {player.GlobalPosition.Y:F2}, ground {ground:F2})");
 
         float walk = await MeasureSpeed(player, "move_forward");
         float sprint = await MeasureSpeed(player, "move_forward", "sprint");
@@ -34,15 +60,121 @@ public partial class SelfTest : Node
         Check(sprint > walk * 1.6f, $"sprint speed {sprint:F2} m/s");
         Check(crouch < walk * 0.6f, $"crouch speed {crouch:F2} m/s");
         Check(player.Stamina < 1f, $"sprinting used stamina ({player.Stamina:F2} left)");
-
         CheckTreesOnGround(level);
+
+        foreach (var creature in level.Creatures)
+            Check(creature.MaxChaseSpeed < PlayerController.SprintSpeed,
+                $"{creature.Spec.Name} maximum chase speed {creature.MaxChaseSpeed:F2} is below sprint {PlayerController.SprintSpeed:F2}");
+
+        await TestKeysGateAndExit(level, player, gm);
+        await TestDoor(player);
+        await TestLadder(level, player);
+        await TestCreatureMovementAndCatch(level, player, gm);
         Finish();
+    }
+
+    private async System.Threading.Tasks.Task TestDoor(PlayerController player)
+    {
+        var door = GetTree().GetNodesInGroup("doors").OfType<Door>().FirstOrDefault();
+        Check(door != null, "door test has a door");
+        if (door == null) return;
+
+        player.SetPhysicsProcess(false);
+        Teleport(player, door.DoorCenter + Vector3.Down);
+        await Frames(2);
+        Check(player.NearestDoor() == door, "nearby door is selected for interaction");
+        player._UnhandledInput(new InputEventAction { Action = "interact", Pressed = true });
+        Check(door.IsOpen, "door opens with E");
+        await Seconds(0.8f);
+        Check(Mathf.Abs(door.RotationDegrees.Y) > 90, "door hinge rotates open");
+        player.SetPhysicsProcess(true);
+    }
+
+    private async System.Threading.Tasks.Task TestLadder(LevelBuilder level, PlayerController player)
+    {
+        var ladder = level.TowerLadder;
+        Check(ladder != null, "watchtower ladder exists");
+        if (ladder == null) return;
+
+        player.SetPhysicsProcess(true);
+        Teleport(player, ladder.Bottom);
+        await Seconds(0.2f);
+        Input.ActionPress("move_forward");
+        await Seconds(0.2f);
+        Input.ActionRelease("move_forward");
+        Check(player.IsClimbing, "holding W starts climbing up");
+        await WaitForClimb(player);
+        // The imported tower's own mesh pushes the capsule a little away from the exact path endpoint.
+        Check(player.GlobalPosition.DistanceTo(ladder.TopExit) < 0.65f,
+            $"ladder takes player to tower top (at {player.GlobalPosition}, expected {ladder.TopExit})");
+
+        Teleport(player, ladder.Hatch);
+        await Seconds(0.2f);
+        Input.ActionPress("move_back");
+        await Seconds(0.2f);
+        Input.ActionRelease("move_back");
+        Check(player.IsClimbing, "holding S at the hatch starts climbing down");
+        await WaitForClimb(player);
+        Check(player.GlobalPosition.DistanceTo(ladder.Bottom) < 0.15f, "ladder takes player back down");
+    }
+
+    private async System.Threading.Tasks.Task WaitForClimb(PlayerController player)
+    {
+        for (int i = 0; i < 120 && player.IsClimbing; i++) await Seconds(0.1f);
+        Check(!player.IsClimbing, "ladder path completes within twelve seconds");
+    }
+
+    private async System.Threading.Tasks.Task TestKeysGateAndExit(LevelBuilder level, PlayerController player, GameManager gm)
+    {
+        var keys = GetTree().GetNodesInGroup("keys").OfType<Pickup>().OrderBy(k => k.Landmark).ToArray();
+        for (int i = 0; i < keys.Length; i++)
+        {
+            Teleport(player, keys[i].GlobalPosition + Vector3.Up * 0.05f);
+            await Seconds(0.2f);
+            Check(gm.Keys == i + 1, $"collecting {keys[i].Landmark} key increments score to {i + 1}");
+        }
+        Check(gm.Keys == GameManager.KeysNeeded, "collecting all four keys reaches the required score");
+        Check(level.Creatures.All(c => c.IsAwake && c.Visible), "each key wakes its configured creature");
+        await Seconds(3f);
+        Check(level.Gate.IsOpen && level.Gate.OpenAmount > 0.95f, "collecting all keys opens the gate");
+
+        Teleport(player, level.Gate.ToGlobal(new Vector3(0, 0.1f, -4)));
+        await Seconds(0.3f);
+        Check(gm.State == GameState.Won, "walking into the open exit area wins");
+        if (gm.State != GameState.Playing) gm.StartGame();
+    }
+
+    private async System.Threading.Tasks.Task TestCreatureMovementAndCatch(LevelBuilder level, PlayerController player, GameManager gm)
+    {
+        var zombie = level.Creatures.FirstOrDefault(c => c.Spec.Name == "The Dead Camper");
+        Check(zombie != null, "creature movement test has the Dead Camper");
+        if (zombie == null) return;
+
+        Teleport(player, Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z));
+        zombie.GlobalPosition = Terrain.OnGround(-5, -38) + Vector3.Up * 0.02f;
+        zombie.SetPhysicsProcess(true);
+        await Seconds(0.5f);
+        var start = zombie.GlobalPosition;
+        await Seconds(1.5f);
+        float moved = zombie.GlobalPosition.DistanceTo(start);
+        Check(moved > 0.15f, $"creature moves on the navmesh ({moved:F2} m)");
+
+        zombie.GlobalPosition = player.GlobalPosition + Vector3.Right;
+        await Seconds(0.2f);
+        Check(gm.State == GameState.Lost && gm.CaughtBy == "The Dead Camper",
+            "a creature one metre away causes a named game over");
+    }
+
+    private static void Teleport(PlayerController player, Vector3 at)
+    {
+        player.Velocity = Vector3.Zero;
+        player.GlobalPosition = at;
     }
 
     private async System.Threading.Tasks.Task<float> MeasureSpeed(PlayerController p, params string[] actions)
     {
         foreach (var a in actions) Input.ActionPress(a);
-        await Seconds(0.6f); // accelerate
+        await Seconds(0.6f);
         var start = p.GlobalPosition;
         await Seconds(1f);
         var moved = p.GlobalPosition - start;
