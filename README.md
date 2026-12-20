@@ -2,7 +2,14 @@
 
 A first-person survival horror game made with **Godot 4.8** and **C#**. You are in a night forest around an abandoned summer camp. Collect the four keys, open the gate and escape, while creatures hunt you.
 
-Work in progress: this is a port of the Unity version, rebuilt to be simpler.
+This is a complete, compact port of the Unity version. It includes four keys and batteries, working cabin doors, swimming, a climbable watchtower, four distinct creatures, Alleyana's companionship and hints, synthesized sound, and title/pause/end screens.
+
+## Controls
+
+- **WASD / arrows:** move; **Shift:** sprint; **Ctrl / C:** crouch
+- **F:** flashlight; **E:** open or close a nearby door
+- **W at the ladder / S at the top hatch:** climb up or down
+- **Esc:** pause; **R:** restart after escaping or being caught
 
 ## Running it
 
@@ -12,7 +19,7 @@ Needs Godot 4.8 (.NET build) and the .NET SDK.
 godot-mono --path .
 ```
 
-Automated checks (player movement, trees on the ground):
+Automated checks (movement, trees, pickups, gate and escape, doors, ladder, navigation, creature speed limits and catching):
 
 ```bash
 godot-mono --headless --path . -- --selftest
@@ -23,6 +30,8 @@ Screenshot of one frame (optionally from a camera position and target):
 ```bash
 godot-mono --path . -- --screenshot=/tmp/shot.png --cam=0,14,32,0,0,-6
 ```
+
+The screenshot helper also accepts `--shot-delay=60`, `--shot-keys=N`, `--shot-mode=title|cabin|tower|win|lost`, and `--shot-focus="The Watcher"` for repeatable visual checks.
 
 ## How it is built
 
