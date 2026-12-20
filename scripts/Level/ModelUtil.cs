@@ -22,7 +22,7 @@ public static class ModelUtil
         var model = scene.Instantiate<Node3D>();
         holder.AddChild(model);
 
-        var box = LocalBounds(model);
+        if (!ModelBoundsCache.TryGetValue(path, out var box)) ModelBoundsCache[path] = box = LocalBounds(model);
         float current = fit == Fit.Height ? box.Size.Y : Mathf.Max(box.Size.X, box.Size.Z);
         if (current > 0f)
         {
@@ -50,7 +50,16 @@ public static class ModelUtil
             var t = xform * n.Transform;
             if (n is MeshInstance3D mi && mi.Mesh != null)
             {
-                var b = t * mi.Mesh.GetAabb();
+                // Transform the triangle corners themselves: transforming a box through rotated
+                // parent nodes inflates it, which lifts the model off the ground.
+                var faces = Faces(mi.Mesh);
+                Aabb b;
+                if (faces.Length == 0) b = t * mi.Mesh.GetAabb();
+                else
+                {
+                    b = new Aabb(t * faces[0], Vector3.Zero);
+                    foreach (var v in faces) b = b.Expand(t * v);
+                }
                 total = total == null ? b : total.Value.Merge(b);
             }
             Walk(n, t, ref total);
@@ -98,6 +107,16 @@ public static class ModelUtil
         }
         Walk(root);
         return list;
+    }
+
+    private static readonly System.Collections.Generic.Dictionary<ulong, Vector3[]> FacesCache = new();
+    private static readonly System.Collections.Generic.Dictionary<string, Aabb> ModelBoundsCache = new();
+
+    private static Vector3[] Faces(Mesh mesh)
+    {
+        ulong id = mesh.GetInstanceId();
+        if (!FacesCache.TryGetValue(id, out var f)) FacesCache[id] = f = mesh.GetFaces();
+        return f;
     }
 
     /// <summary>Bounds of a mesh in world space.</summary>
