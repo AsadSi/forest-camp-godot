@@ -12,6 +12,7 @@ Run `export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` first.
 | Import assets (after adding or changing models) | `godot-mono --headless --path . --import` |
 | Self-test (must pass before every commit) | `godot-mono --headless --path . -- --selftest` |
 | One screenshot | `godot-mono --path . -- --screenshot=/abs/out.png --shot-delay=90 [--cam=x,y,z,tx,ty,tz]` |
+| Bot playthrough (all keys, ladder, pier, escape; screenshots + log in `screenshots/autoplay/`) | `godot-mono --path . -- --autoplay --autoplay-speed=2` |
 | Play | `godot-mono --path .` |
 | Rebuild generated models | `blender -b --factory-startup --python tools/blender/build_props.py` (also `build_monsters.py`, `convert_models.py`) |
 
