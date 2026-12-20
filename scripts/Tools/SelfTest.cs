@@ -358,7 +358,18 @@ public partial class SelfTest : Node
             total++;
             if (hit.Count == 0) continue;
             float groundY = ((Vector3)hit["position"]).Y;
-            if (p.Y > groundY + 0.02f) { floating++; if (floating <= 3) GD.Print($"  floating tree at {p} (ground {groundY:F2})"); }
+            // Also check the lowest ground around the trunk (on a slope the downhill side can show a gap).
+            float lowest = groundY;
+            foreach (var o in new[] { new Vector3(0.5f, 0, 0), new Vector3(-0.5f, 0, 0), new Vector3(0, 0, 0.5f), new Vector3(0, 0, -0.5f) })
+            {
+                var q2 = PhysicsRayQueryParameters3D.Create(p + o + Vector3.Up * 50, p + o + Vector3.Down * 50);
+                q2.Exclude = query.Exclude;
+                var h2 = space.IntersectRay(q2);
+                if (h2.Count > 0) lowest = Mathf.Min(lowest, ((Vector3)h2["position"]).Y);
+            }
+            // The bottom of what you actually see, not just the tree's anchor point.
+            float visualBottom = LowestDrawnPoint(t);
+            if (visualBottom > lowest + 0.02f) { floating++; if (floating <= 3) GD.Print($"  floating tree at {p}: model bottom {visualBottom:F2}, ground {lowest:F2} ({t.Name})"); }
         }
         Check(total > 500 && floating == 0, $"all {total} trees touch the ground ({floating} floating)");
     }
@@ -370,6 +381,19 @@ public partial class SelfTest : Node
         if (GetTree().GetFirstNodeInGroup("player") is CollisionObject3D pl) q.Exclude = new Godot.Collections.Array<Rid> { pl.GetRid() };
         var hit = who.GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count > 0 ? ((Vector3)hit["position"]).Y : Terrain.SampleHeight(p.X, p.Z);
+    }
+
+    /// <summary>The lowest triangle corner of everything drawn under <paramref name="root"/>, in world space.</summary>
+    private static float LowestDrawnPoint(Node3D root)
+    {
+        float low = float.MaxValue;
+        foreach (var mi in ModelUtil.FindAll<MeshInstance3D>(root))
+        {
+            if (mi.Mesh == null) continue;
+            var xf = mi.GlobalTransform;
+            foreach (var v in mi.Mesh.GetFaces()) low = Mathf.Min(low, (xf * v).Y);
+        }
+        return low == float.MaxValue ? root.GlobalPosition.Y : low;
     }
 
     private void Check(bool ok, string what)
