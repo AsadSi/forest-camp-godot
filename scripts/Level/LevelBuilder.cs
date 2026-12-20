@@ -138,25 +138,40 @@ public partial class LevelBuilder : Node3D
         water.Position = new Vector3(Layout.LakeCenter.X, Layout.WaterLevel, Layout.LakeCenter.Y);
     }
 
+    private const float PierLength = 14f;
+    /// <summary>Where the bank reaches the pier deck (for tests).</summary>
+    public float PierShoreX { get; private set; }
+
     private void BuildPier()
     {
-        _pier = ModelUtil.Spawn(Scenery + "Pier.glb", 14f, Fit.Length, "Pier");
+        _pier = ModelUtil.Spawn(Scenery + "Pier.glb", PierLength, Fit.Length, "Pier");
         AddChild(_pier);
-        _pier.Position = new Vector3(Layout.LakeCenter.X + 12.5f, 0, Layout.LakeCenter.Y);
+        float deckTarget = Layout.WaterLevel + PierDeckAboveWater;
+
+        // Anchor the shore end where the bank reaches deck height, and let it rest a little on land,
+        // so you can walk straight from the grass onto the planks.
+        float shoreX = Layout.LakeCenter.X;
+        while (shoreX < Layout.LakeCenter.X + Layout.LakeRadius + 10 &&
+               Terrain.SampleHeight(shoreX, Layout.LakeCenter.Y) < deckTarget) shoreX += 0.1f;
+        float landEnd = shoreX + 1.2f;
+        _pier.Position = new Vector3(landEnd - PierLength / 2, 0, Layout.LakeCenter.Y);
         _pier.RotationDegrees = new Vector3(0, 90, 0);
+        PierShoreX = shoreX;
 
         // Cube.001 is the upper deck. Align its actual triangles rather than guessing a model offset.
-        float deckTarget = Layout.WaterLevel + PierDeckAboveWater;
+        float lakeEnd = landEnd - PierLength;
         foreach (var mi in ModelUtil.FindAll<MeshInstance3D>(_pier))
         {
             if (!mi.Name.ToString().Replace(".", "_").StartsWith("Cube_001")) continue;
-            _pier.GlobalPosition += Vector3.Up * (deckTarget - ModelUtil.WorldBounds(mi).End.Y);
+            var deck = ModelUtil.WorldBounds(mi);
+            // Height from the deck's top, and its east (shore) end exactly at landEnd.
+            _pier.GlobalPosition += new Vector3(landEnd - deck.End.X, deckTarget - deck.End.Y, 0);
+            lakeEnd = deck.Position.X + (landEnd - deck.End.X);
             break;
         }
         ModelUtil.AddTrimeshCollision(_pier, _obstacles);
 
-        var end = _pier.GlobalPosition + _pier.Basis * new Vector3(0, 0, -6.4f);
-        end.Y = deckTarget + 0.02f;
+        var end = new Vector3(lakeEnd + 1.0f, deckTarget + 0.02f, Layout.LakeCenter.Y);
         AddPickup(Pickup.Create(PickupKind.Key, end, "Pier"));
     }
 
@@ -424,7 +439,8 @@ public partial class LevelBuilder : Node3D
             Chase = 3.65f,
             SpeedPerKey = 0.08f,
             SightRange = 20,
-        }, "res://assets/LocalOnly/Zombie/Zombie.glb", 1.9f, new Color(0.55f, 0.6f, 0.55f), true);
+        }, "res://assets/LocalOnly/Zombie/Zombie.fbx", 1.9f, new Color(0.55f, 0.6f, 0.55f), true,
+           m => ModelUtil.KeepMeshes(m, "lpMale_zombie_B", "acc_men_hair_brown"));
 
         AddCreature(new CreatureSpec
         {
@@ -482,12 +498,12 @@ public partial class LevelBuilder : Node3D
         }, Generated + "AntlerHollow.glb", 3.2f, Colors.White);
     }
 
-    private void AddCreature(CreatureSpec spec, string modelPath, float height, Color tint, bool allowFallback = false)
+    private void AddCreature(CreatureSpec spec, string modelPath, float height, Color tint, bool allowFallback = false, System.Action<Node3D> prepare = null)
     {
         Node3D visual;
-        // The optional zombie's bind pose is not portable; use the reliable built-in figure.
-        if (allowFallback) visual = FallbackZombie();
-        else if (ModelUtil.Exists(modelPath)) visual = ModelUtil.Spawn(modelPath, height);
+        // The zombie is local-only (licence); without it a simple built-in figure stands in.
+        if (ModelUtil.Exists(modelPath)) visual = ModelUtil.Spawn(modelPath, height, Fit.Height, null, prepare);
+        else if (allowFallback) visual = FallbackZombie();
         else return;
         if (tint != Colors.White) ModelUtil.Tint(visual, tint);
         if (spec.Name == "The Watcher") LowerArms(visual);
@@ -522,9 +538,15 @@ public partial class LevelBuilder : Node3D
 
     private void AddCompanion()
     {
-        // Reuse the reliable clothed humanoid; the Watcher has a dark tint and altered arms.
-        var visual = ModelUtil.Spawn(CreaturesPath + "AnimeGirl.glb", 1.7f, Fit.Height, "AlleyanaModel");
-        LowerArms(visual);
+        // Alleyana's own model is local-only (licence). Without it the anime girl stands in.
+        const string own = "res://assets/LocalOnly/Alleyana/Alleyana.fbx";
+        Node3D visual;
+        if (ModelUtil.Exists(own)) visual = ModelUtil.Spawn(own, 1.7f, Fit.Height, "AlleyanaModel");
+        else
+        {
+            visual = ModelUtil.Spawn(CreaturesPath + "AnimeGirl.glb", 1.7f, Fit.Height, "AlleyanaModel");
+            LowerArms(visual);
+        }
         var companion = new Companion { Name = Companion.FriendName, Visual = visual };
         companion.AddChild(visual);
         companion.Position = Ground(2.2f, 54f);

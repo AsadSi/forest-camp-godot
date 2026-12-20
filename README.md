@@ -56,6 +56,6 @@ These models are used under [CC BY 4.0](http://creativecommons.org/licenses/by/4
 
 Textures were scaled down to at most 1024 px.
 
-**Not in this repository or required:** the original zombie ("[Polyart Zombies with Animations Free Pack](https://sketchfab.com/3d-models/polyart-zombies-with-animations-free-pack-d9bcfdd88f5348549bc947226af7c314)" by [denysalmaral](https://sketchfab.com/denysalmaral), Sketchfab Standard licence) and Alleyana models. The game uses a built-in zombie figure and the clothed character listed above for Alleyana, so it runs without `assets/LocalOnly/`.
+**Not in this repository:** the zombie ("[Polyart Zombies with Animations Free Pack](https://sketchfab.com/3d-models/polyart-zombies-with-animations-free-pack-d9bcfdd88f5348549bc947226af7c314)" by [denysalmaral](https://sketchfab.com/denysalmaral), Sketchfab Standard licence) and Alleyana's model. Put `Zombie.fbx` (with `world_people_colors.png`) in `assets/LocalOnly/Zombie/` and `Alleyana.fbx` with its textures in `assets/LocalOnly/Alleyana/`; Godot imports the FBX files directly. Without them the game still runs: a simple built-in figure stands in for the zombie and the anime girl model for Alleyana.
 
 Everything else (code, Antler Hollow, dead trees and low-poly pines, sounds, level) was made for this project.

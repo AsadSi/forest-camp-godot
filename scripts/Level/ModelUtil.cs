@@ -9,17 +9,27 @@ public static class ModelUtil
 {
     public static bool Exists(string path) => ResourceLoader.Exists(path);
 
+    /// <summary>Removes every mesh except the named ones, then any skeleton left with no mesh.</summary>
+    public static void KeepMeshes(Node3D model, params string[] names)
+    {
+        foreach (var mi in FindAll<MeshInstance3D>(model))
+            if (System.Array.IndexOf(names, mi.Name.ToString()) < 0) { mi.GetParent().RemoveChild(mi); mi.QueueFree(); }
+        foreach (var sk in FindAll<Skeleton3D>(model))
+            if (FindAll<MeshInstance3D>(sk).Count == 0) { sk.GetParent().RemoveChild(sk); sk.QueueFree(); }
+    }
+
     /// <summary>
     /// Instantiates <paramref name="path"/> inside a new Node3D. The model is scaled so its height
     /// (or longest horizontal side) equals <paramref name="size"/>, centred on x/z, with its lowest point at y = 0.
     /// </summary>
-    public static Node3D Spawn(string path, float size, Fit fit = Fit.Height, string name = null)
+    public static Node3D Spawn(string path, float size, Fit fit = Fit.Height, string name = null, System.Action<Node3D> prepare = null)
     {
         var holder = new Node3D { Name = name ?? path.GetFile().GetBaseName() };
         var scene = GD.Load<PackedScene>(path);
         if (scene == null) return holder;
         var model = scene.Instantiate<Node3D>();
         holder.AddChild(model);
+        prepare?.Invoke(model);
 
         var box = LocalBounds(model);
         float current = fit == Fit.Height ? box.Size.Y : Mathf.Max(box.Size.X, box.Size.Z);
@@ -53,10 +63,33 @@ public static class ModelUtil
             if (n is MeshInstance3D mi && mi.Mesh != null)
             {
                 var b = t * mi.Mesh.GetAabb();
+                // Skinned meshes are drawn where their skeleton puts them, which is not always where
+                // the raw mesh data sits (some FBX files store a tiny mesh and scale it with the bones).
+                if (mi.Skin != null && mi.GetParent() is Skeleton3D sk && SkeletonBounds(sk, xform * sk.Transform) is { } bones)
+                {
+                    float meshH = b.Size.Y, boneH = bones.Size.Y;
+                    if (meshH < boneH * 0.6f || meshH > boneH * 1.8f) b = bones;
+                }
                 total = total == null ? b : total.Value.Merge(b);
             }
             Walk(n, t, ref total);
         }
+    }
+
+    /// <summary>Box around the skeleton's rest pose, padded for the head and the soles of the feet.</summary>
+    private static Aabb? SkeletonBounds(Skeleton3D sk, Transform3D xform)
+    {
+        if (sk.GetBoneCount() == 0) return null;
+        Aabb? box = null;
+        for (int i = 0; i < sk.GetBoneCount(); i++)
+        {
+            var p = xform * sk.GetBoneGlobalRest(i).Origin;
+            box = box == null ? new Aabb(p, Vector3.Zero) : box.Value.Expand(p);
+        }
+        var b = box.Value;
+        float h = b.Size.Y;
+        // Bones stop at the ankles and the top of the skull.
+        return new Aabb(b.Position - new Vector3(0, h * 0.04f, 0), b.Size + new Vector3(0, h * 0.12f, 0));
     }
 
     /// <summary>Instantiates a model at a fixed scale, keeping its own origin.</summary>
