@@ -47,6 +47,11 @@ public partial class SelfTest : Node
         Check(GetTree().GetNodesInGroup("doors").Count == 3, "all three cabin doors are interactive");
         Check(level.Navigation?.NavigationMesh?.GetPolygonCount() > 0,
             $"runtime navmesh exists ({level.Navigation?.NavigationMesh?.GetPolygonCount() ?? 0} polygons)");
+        var deck = ModelUtil.FindAll<MeshInstance3D>(level.GetNode<Node3D>("Pier"))
+            .FirstOrDefault(m => m.Name.ToString().Replace(".", "_").StartsWith("Cube_001"));
+        float deckY = deck == null ? float.NaN : ModelUtil.WorldBounds(deck).End.Y;
+        Check(deck != null && Mathf.Abs(deckY - (Layout.WaterLevel + LevelBuilder.PierDeckAboveWater)) < 0.03f,
+            $"dock deck sits just above the water (y {deckY:F2}, target {Layout.WaterLevel + LevelBuilder.PierDeckAboveWater:F2})");
 
         await Seconds(1.5f);
         float ground = Terrain.SampleHeight(player.GlobalPosition.X, player.GlobalPosition.Z);
@@ -100,28 +105,40 @@ public partial class SelfTest : Node
         Teleport(player, ladder.Bottom);
         await Seconds(0.2f);
         Input.ActionPress("move_forward");
-        await Seconds(0.2f);
-        Input.ActionRelease("move_forward");
+        await Seconds(0.4f);
         Check(player.IsClimbing, "holding W starts climbing up");
-        await WaitForClimb(player);
-        // The imported tower's own mesh pushes the capsule a little away from the exact path endpoint.
-        Check(player.GlobalPosition.DistanceTo(ladder.TopExit) < 0.65f,
-            $"ladder takes player to tower top (at {player.GlobalPosition}, expected {ladder.TopExit})");
+        float raisedY = player.GlobalPosition.Y;
+        Input.ActionRelease("move_forward");
+        await Seconds(0.25f);
+        Check(Mathf.Abs(player.GlobalPosition.Y - raisedY) < 0.03f,
+            "releasing climb input stops vertical movement");
 
-        Teleport(player, ladder.Hatch);
+        Input.ActionPress("move_back");
+        await Seconds(0.3f);
+        Check(player.GlobalPosition.Y < raisedY - 0.2f, "S immediately reverses the climb");
+        Input.ActionRelease("move_back");
+
+        Input.ActionPress("move_forward");
+        await WaitForClimb(player);
+        Input.ActionRelease("move_forward");
+        // The imported tower collision shifts the capsule slightly at the step-off edge.
+        Check(player.GlobalPosition.DistanceTo(ladder.TopExit) < 0.65f,
+            $"holding W climbs and steps onto the tower floor (at {player.GlobalPosition}, expected {ladder.TopExit})");
+
+        Teleport(player, ladder.TopExit);
         await Seconds(0.2f);
         Input.ActionPress("move_back");
         await Seconds(0.2f);
-        Input.ActionRelease("move_back");
-        Check(player.IsClimbing, "holding S at the hatch starts climbing down");
+        Check(player.IsClimbing, "holding S at the top starts climbing down");
         await WaitForClimb(player);
-        Check(player.GlobalPosition.DistanceTo(ladder.Bottom) < 0.15f, "ladder takes player back down");
+        Input.ActionRelease("move_back");
+        Check(player.GlobalPosition.DistanceTo(ladder.Bottom) < 0.15f, "holding S returns to the ladder bottom");
     }
 
     private async System.Threading.Tasks.Task WaitForClimb(PlayerController player)
     {
         for (int i = 0; i < 120 && player.IsClimbing; i++) await Seconds(0.1f);
-        Check(!player.IsClimbing, "ladder path completes within twelve seconds");
+        Check(!player.IsClimbing, "direct climb completes within twelve seconds");
     }
 
     private async System.Threading.Tasks.Task TestKeysGateAndExit(LevelBuilder level, PlayerController player, GameManager gm)

@@ -28,7 +28,7 @@ public partial class PlayerController : CharacterBody3D
     public bool IsSprinting { get; private set; }
     public bool IsMoving { get; private set; }
     public bool IsSwimming { get; private set; }
-    public bool IsClimbing => _climbPath != null;
+    public bool IsClimbing => _climbingLadder != null;
     public Camera3D Camera { get; private set; }
     public Flashlight Flashlight { get; private set; }
     public Node3D Head => _head;
@@ -40,8 +40,8 @@ public partial class PlayerController : CharacterBody3D
     private float _regenDelay, _bob, _stepDistance, _breathTimer, _deathTime;
     private bool _exhausted;
     private Node3D _head;
-    private Vector3[] _climbPath;
-    private int _climbIndex;
+    private Ladder _climbingLadder;
+    private uint _collisionMaskBeforeClimb;
     private Vector3 _deathLookFrom;
 
     public override void _Ready()
@@ -141,16 +141,15 @@ public partial class PlayerController : CharacterBody3D
         float dt = (float)delta;
         if (!Playing) { Velocity = Vector3.Zero; return; }
 
-        if (_climbPath != null) { Climb(dt); return; }
-
         var input = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
         IsMoving = input.LengthSquared() > 0.01f;
+        if (_climbingLadder != null) { Climb(dt, input); return; }
 
-        // Ladder: push forward at the bottom to climb up, back at the top hatch to climb down.
+        // W/S directly control climbing; there is no timed path or automatic traversal.
         if (NearLadder != null)
         {
-            if (NearLadder.AtBottom(GlobalPosition) && input.Y < -0.5f) { StartClimb(NearLadder.UpPath); return; }
-            if (NearLadder.AtTop(GlobalPosition) && input.Y > 0.5f) { StartClimb(NearLadder.DownPath); return; }
+            if (NearLadder.AtBottom(GlobalPosition) && input.Y < -0.5f) { StartClimb(NearLadder); return; }
+            if (NearLadder.AtTop(GlobalPosition) && input.Y > 0.5f) { StartClimb(NearLadder); return; }
         }
 
         float ground = Terrain.SampleHeight(GlobalPosition.X, GlobalPosition.Z);
@@ -259,27 +258,55 @@ public partial class PlayerController : CharacterBody3D
         }
     }
 
-    private void StartClimb(Vector3[] path)
+    private void StartClimb(Ladder ladder)
     {
-        _climbPath = path;
-        _climbIndex = 0;
+        _climbingLadder = ladder;
+        _collisionMaskBeforeClimb = CollisionMask;
+        // Only the ladder ignores world collision; normal walking is restored on step-off.
+        CollisionMask = 0;
         Velocity = Vector3.Zero;
-        IsMoving = false;
+        IsSwimming = IsCrouching = IsSprinting = false;
     }
 
-    /// <summary>On the ladder the player follows its path; collisions are off so the hatch never snags.</summary>
-    private void Climb(float dt)
+    /// <summary>Direct ladder movement: W rises, S descends, and releasing both stops immediately.</summary>
+    private void Climb(float dt, Vector2 input)
     {
-        var target = _climbPath[_climbIndex];
-        var before = GlobalPosition;
-        GlobalPosition = before.MoveToward(target, 2.2f * dt);
+        const float climbSpeed = 2.4f;
+        var ladder = _climbingLadder;
+        float beforeY = GlobalPosition.Y;
+        bool atTop = beforeY >= ladder.Head.Y - 0.03f;
+        bool stepOff = atTop && input.Y < -0.5f;
+
+        var target = stepOff ? ladder.TopExit : ladder.Head;
+        var offset = new Vector2(target.X - GlobalPosition.X, target.Z - GlobalPosition.Z);
+        Vector2 horizontal = offset.LengthSquared() > 0.0001f
+            ? offset.Normalized() * Mathf.Min(2f, offset.Length() * 8f)
+            : Vector2.Zero;
+        float vertical = stepOff ? 0f : -input.Y * climbSpeed;
+        Velocity = new Vector3(horizontal.X, vertical, horizontal.Y);
+        MoveAndSlide();
+
+        var p = GlobalPosition;
+        p.Y = Mathf.Clamp(p.Y, ladder.Bottom.Y, ladder.Head.Y);
+        GlobalPosition = p;
         Noise = 0.3f;
-        if ((_stepDistance += Mathf.Abs(GlobalPosition.Y - before.Y)) > 0.45f)
+        IsMoving = input.LengthSquared() > 0.01f;
+        if ((_stepDistance += Mathf.Abs(p.Y - beforeY)) > 0.45f)
         {
             _stepDistance = 0;
             Sfx.Play(SoundSynth.Footstep(GD.RandRange(0, 3)), -16, 1.4f);
         }
-        if (GlobalPosition.DistanceTo(target) < 0.02f && ++_climbIndex >= _climbPath.Length) _climbPath = null;
+
+        float exitDistance = new Vector2(p.X - ladder.TopExit.X, p.Z - ladder.TopExit.Z).Length();
+        if (stepOff && exitDistance < 0.16f) StopClimb();
+        else if (p.Y <= ladder.Bottom.Y + 0.02f && input.Y > 0.5f) StopClimb();
         UpdateHead(dt);
+    }
+
+    private void StopClimb()
+    {
+        CollisionMask = _collisionMaskBeforeClimb;
+        _climbingLadder = null;
+        Velocity = Vector3.Zero;
     }
 }

@@ -23,7 +23,9 @@ public static class ModelUtil
 
         var box = LocalBounds(model);
         float current = fit == Fit.Height ? box.Size.Y : Mathf.Max(box.Size.X, box.Size.Z);
-        if (current > 0.0001f)
+        // Some rigged imports use centimetre geometry plus a 0.001 armature scale.
+        // Their initial bounds are tiny, but still valid and must not skip normalisation.
+        if (current > 0f)
         {
             float s = size / current;
             model.Scale = Vector3.One * s;

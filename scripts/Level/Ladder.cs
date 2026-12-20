@@ -4,8 +4,8 @@ using Godot;
 namespace ForestCamp.Level;
 
 /// <summary>
-/// The watchtower ladder. Hold W at the bottom to climb up through the hatch; stand by the hatch
-/// at the top and hold S to climb down. Creatures can't climb, so the top is a refuge.
+/// The watchtower ladder. Hold W/S for direct vertical movement; W at the top steps onto
+/// the cabin floor, and S near the top climbs back down. Creatures can't climb.
 /// </summary>
 public partial class Ladder : Node3D
 {
@@ -17,11 +17,8 @@ public partial class Ladder : Node3D
 
     public override void _Ready() => AddToGroup("ladders");
 
-    public Vector3[] UpPath => new[] { Bottom, Head, TopExit };
-    public Vector3[] DownPath => new[] { Hatch, Head, Bottom };
-
     public bool AtBottom(Vector3 p) => Near(p, Bottom, 1.2f);
-    public bool AtTop(Vector3 p) => Near(p, Hatch, 1.0f);
+    public bool AtTop(Vector3 p) => Near(p, TopExit, 1.5f) || Near(p, Hatch, 1.0f) || Near(p, Head, 1.0f);
 
     private static bool Near(Vector3 p, Vector3 t, float r) =>
         Mathf.Abs(p.Y - t.Y) < 1.2f && new Vector2(p.X - t.X, p.Z - t.Z).Length() < r;

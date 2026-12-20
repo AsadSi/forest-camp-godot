@@ -1,4 +1,3 @@
-using System.Linq;
 using ForestCamp.Game;
 using ForestCamp.Player;
 using Godot;
@@ -17,7 +16,6 @@ public partial class Companion : Node3D
 
     private NavigationAgent3D _agent;
     private PlayerController _player;
-    private AnimationPlayer _anim;
     private float _hintTimer = 20f, _lastWarning = -999, _time;
 
     public override void _Ready()
@@ -25,17 +23,6 @@ public partial class Companion : Node3D
         _agent = new NavigationAgent3D { PathDesiredDistance = 0.8f, TargetDesiredDistance = 1.5f, Radius = 0.4f };
         AddChild(_agent);
         _player = GetTree().GetFirstNodeInGroup("player") as PlayerController;
-        var anims = Level.ModelUtil.FindAll<AnimationPlayer>(Visual ?? this);
-        if (anims.Count > 0)
-        {
-            _anim = anims[0];
-            var name = _anim.GetAnimationList().FirstOrDefault(a => a != "RESET");
-            if (name != null)
-            {
-                _anim.GetAnimation(name).LoopMode = Animation.LoopModeEnum.Linear;
-                _anim.Play(name);
-            }
-        }
         foreach (var node in GetTree().GetNodesInGroup("creatures"))
             if (node is Creature c) c.StateChanged += OnCreatureState;
     }
@@ -53,7 +40,7 @@ public partial class Companion : Node3D
         float dt = (float)delta;
         _time += dt;
         if (_player == null) return;
-        if (GameManager.Instance.State != GameState.Playing) { if (_anim != null) _anim.SpeedScale = 0.2f; return; }
+        if (GameManager.Instance.State != GameState.Playing) return;
 
         var p = _player.GlobalPosition;
         float distance = GlobalPosition.DistanceTo(p);
@@ -62,7 +49,6 @@ public partial class Companion : Node3D
 
         if (distance > 35f && !InView(GlobalPosition)) CatchUp();
 
-        float speed = 0;
         if (distance > 3f)
         {
             _agent.TargetPosition = NavigationServer3D.MapGetClosestPoint(map, target);
@@ -76,14 +62,12 @@ public partial class Companion : Node3D
                     float want = distance > 8f ? 6.0f : 3.2f;
                     float step = Mathf.Min(to.Length(), want * dt);
                     GlobalPosition = NavigationServer3D.MapGetClosestPoint(map, GlobalPosition + to.Normalized() * step);
-                    speed = step / dt;
                     Face(to, dt);
                 }
             }
         }
         else Face(p - GlobalPosition, dt);
 
-        if (_anim != null) _anim.SpeedScale = speed < 0.1f ? 0.15f : Mathf.Clamp(speed / 1.6f, 0.6f, 2.2f);
         TickHints(dt);
     }
 

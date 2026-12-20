@@ -29,6 +29,7 @@ PALETTE = {
     "Pale": (0.36, 0.40, 0.38, 1),           # waterlogged skin
     "Hair": (0.006, 0.007, 0.008, 1),
     "Bark": (0.03, 0.022, 0.016, 1),
+    "Antler": (0.18, 0.16, 0.13, 1),
     "Eye": (1.0, 0.55, 0.15, 1),             # glowing ember eyes
 }
 
@@ -158,39 +159,37 @@ def export(root, filename):
 # Coordinates: Z up, character faces -Y, X = its left/right (+X = character's left side).
 
 def antler_hollow():
-    """Gaunt, skeletal, deer skull with broken antlers, ribcage showing."""
-    rng = random.Random(4)
-    hip, shoulder = 1.45, 2.25
+    """A simple, solid silhouetted figure with a deer skull and broad antlers."""
+    hip, shoulder = 1.3, 2.2
     body = Part("Body", (0, 0, hip))
-    body.box((0, 0, 1.85), (0.26, 0.16, 0.85), taper=1.15)
-    for i in range(6):  # ribs
-        z = 2.15 - i * 0.12
-        w = 0.34 - abs(i - 2) * 0.02
-        body.box((0, -0.06, z), (w, 0.08, 0.03), "Bone", rot=(0, 0, 0))
-    body.limb((0, 0, 1.45), (0, 0, 2.35), 0.03, 0.03, "Bone", seg=4)  # spine
-    body.blob((0, 0, 1.45), (0.17, 0.12, 0.1))
-    head = Part("Head", (0, 0, 2.38), "Body")
-    head.limb((0, 0, 2.38), (0, -0.03, 2.55), 0.04, 0.035)
-    head.box((0, -0.12, 2.62), (0.16, 0.42, 0.16), "Bone", taper=0.6, rot=(math.radians(-80), 0, 0))  # long skull
-    for x in (-0.05, 0.05):
-        head.blob((x, -0.12, 2.66), (0.03, 0.02, 0.025), "Silhouette", seg=6, rings=4)  # eye sockets
-    for s in (1, -1):  # antlers, one broken shorter
-        top = 3.25 if s == 1 else 2.95
-        head.limb((s * 0.05, 0, 2.66), (s * 0.3, 0.05, top), 0.025, 0.012, "Bone", seg=4)
-        head.limb((s * 0.2, 0.03, 2.95), (s * 0.45, 0.0, 3.05), 0.015, 0.006, "Bone", seg=4)
-        if s == 1:
-            head.limb((s * 0.26, 0.04, 3.12), (s * 0.15, 0.1, 3.35), 0.012, 0.005, "Bone", seg=4)
+    body.blob((0, 0, 1.75), (0.38, 0.24, 0.67), seg=10, rings=6)
+    body.blob((0, 0, 2.18), (0.47, 0.25, 0.25), seg=10, rings=6)
+    body.blob((0, 0, 1.22), (0.28, 0.2, 0.25), seg=8, rings=6)
+    body.limb((0, 0, 2.25), (0, 0, 2.5), 0.11, 0.09, seg=8)
+
+    head = Part("Head", (0, 0, 2.45), "Body")
+    head.blob((0, -0.04, 2.67), (0.2, 0.23, 0.28), "Mask", seg=10, rings=6)
+    head.blob((0, -0.25, 2.56), (0.13, 0.25, 0.12), "Mask", seg=8, rings=6)
+    for s in (1, -1):
+        head.blob((s * 0.1, -0.235, 2.72), (0.055, 0.035, 0.06), "Silhouette", seg=8, rings=4)
+        head.blob((s * 0.1, -0.267, 2.72), (0.018, 0.012, 0.018), "Eye", seg=6, rings=4)
+        # Thick main branches and two short tines keep the silhouette readable.
+        head.limb((s * 0.1, 0, 2.84), (s * 0.3, 0.02, 3.18), 0.055, 0.035, "Antler", seg=6)
+        head.limb((s * 0.3, 0.02, 3.18), (s * 0.47, 0.03, 3.42), 0.035, 0.012, "Antler", seg=6)
+        head.limb((s * 0.25, 0.02, 3.1), (s * 0.48, -0.02, 3.2), 0.032, 0.012, "Antler", seg=6)
+        head.limb((s * 0.36, 0.025, 3.29), (s * 0.3, 0.06, 3.5), 0.025, 0.008, "Antler", seg=6)
+
     parts = [body, head]
     for side, s in (("L", 1), ("R", -1)):
-        arm = Part("Arm" + side, (s * 0.2, 0, shoulder), "Body")
-        arm.limb((s * 0.2, 0, shoulder), (s * 0.42, 0.02, 1.65), 0.035, 0.03)
-        arm.limb((s * 0.42, 0.02, 1.65), (s * 0.46, -0.05, 1.0), 0.03, 0.02)
-        for i in range(3):
-            arm.limb((s * 0.46, -0.05, 1.0), (s * (0.44 + i * 0.03), -0.09, 0.78), 0.01, 0.003, "Bone", seg=4)
-        leg = Part("Leg" + side, (s * 0.1, 0, hip), "Body")
-        leg.limb((s * 0.1, 0, hip), (s * 0.16, -0.12, 0.8), 0.045, 0.035)    # knees bent forward, like a hind leg
-        leg.limb((s * 0.16, -0.12, 0.8), (s * 0.15, 0.08, 0.3), 0.035, 0.025)
-        leg.limb((s * 0.15, 0.08, 0.3), (s * 0.15, -0.02, 0.02), 0.025, 0.03, "Bone")  # hoof
+        arm = Part("Arm" + side, (s * 0.38, 0, shoulder), "Body")
+        arm.limb((s * 0.38, 0, shoulder), (s * 0.52, 0.02, 1.55), 0.1, 0.075, seg=8)
+        arm.limb((s * 0.52, 0.02, 1.55), (s * 0.46, -0.1, 0.98), 0.075, 0.05, seg=8)
+        arm.blob((s * 0.46, -0.1, 0.91), (0.075, 0.08, 0.13), seg=8, rings=4)
+
+        leg = Part("Leg" + side, (s * 0.17, 0, hip), "Body")
+        leg.limb((s * 0.17, 0, 1.3), (s * 0.22, -0.04, 0.7), 0.13, 0.095, seg=8)
+        leg.limb((s * 0.22, -0.04, 0.7), (s * 0.22, 0.03, 0.14), 0.095, 0.065, seg=8)
+        leg.blob((s * 0.22, -0.08, 0.1), (0.12, 0.22, 0.1), "Bark", seg=8, rings=4)
         parts += [arm, leg]
     return assemble("AntlerHollow", parts)
 

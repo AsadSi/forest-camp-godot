@@ -30,6 +30,8 @@ public partial class LevelBuilder : Node3D
     private float _towerFloorTop;
     private float _crackTimer = 9f;
 
+    public const float PierDeckAboveWater = 0.12f;
+
     public PlayerController Player { get; private set; }
     public ExitGate Gate { get; private set; }
     public NavigationRegion3D Navigation { get; private set; }
@@ -144,10 +146,10 @@ public partial class LevelBuilder : Node3D
         _pier.RotationDegrees = new Vector3(0, 90, 0);
 
         // Cube.001 is the upper deck. Align its actual triangles rather than guessing a model offset.
-        float deckTarget = Layout.WaterLevel + 0.45f;
+        float deckTarget = Layout.WaterLevel + PierDeckAboveWater;
         foreach (var mi in ModelUtil.FindAll<MeshInstance3D>(_pier))
         {
-            if (!mi.Name.ToString().StartsWith("Cube.001")) continue;
+            if (!mi.Name.ToString().Replace(".", "_").StartsWith("Cube_001")) continue;
             _pier.GlobalPosition += Vector3.Up * (deckTarget - ModelUtil.WorldBounds(mi).End.Y);
             break;
         }
@@ -488,7 +490,7 @@ public partial class LevelBuilder : Node3D
         else if (ModelUtil.Exists(modelPath)) visual = ModelUtil.Spawn(modelPath, height);
         else return;
         if (tint != Colors.White) ModelUtil.Tint(visual, tint);
-        if (spec.Name == "The Watcher") LowerWatcherArms(visual);
+        if (spec.Name == "The Watcher") LowerArms(visual);
 
         var creature = new Creature { Name = spec.Name.Replace(" ", ""), Spec = spec, Visual = visual, Position = spec.Spawn };
         creature.AddChild(visual);
@@ -507,7 +509,7 @@ public partial class LevelBuilder : Node3D
         return root;
     }
 
-    private static void LowerWatcherArms(Node3D visual)
+    private static void LowerArms(Node3D visual)
     {
         foreach (var skeleton in ModelUtil.FindAll<Skeleton3D>(visual))
         {
@@ -520,9 +522,9 @@ public partial class LevelBuilder : Node3D
 
     private void AddCompanion()
     {
-        const string path = "res://assets/LocalOnly/Alleyana/Alleyana.glb";
-        if (!ModelUtil.Exists(path)) return;
-        var visual = ModelUtil.Spawn(path, 1.7f, Fit.Height, "AlleyanaModel");
+        // Reuse the reliable clothed humanoid; the Watcher has a dark tint and altered arms.
+        var visual = ModelUtil.Spawn(CreaturesPath + "AnimeGirl.glb", 1.7f, Fit.Height, "AlleyanaModel");
+        LowerArms(visual);
         var companion = new Companion { Name = Companion.FriendName, Visual = visual };
         companion.AddChild(visual);
         companion.Position = Ground(2.2f, 54f);

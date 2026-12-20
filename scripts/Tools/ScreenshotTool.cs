@@ -10,7 +10,7 @@ namespace ForestCamp.Tools;
 /// <summary>
 /// Dev helper: run with "-- --screenshot=path.png" to save one frame and quit.
 /// Optional: --shot-delay=60, --cam=x,y,z,tx,ty,tz, --shot-keys=N,
-/// --shot-mode=title|cabin|tower|win|lost, or --shot-focus=creature-name.
+/// --shot-mode=title|cabin|tower|companion|dock|win|lost, or --shot-focus=creature-name.
 /// </summary>
 public partial class ScreenshotTool : Node
 {
@@ -98,6 +98,8 @@ public partial class ScreenshotTool : Node
                 .FirstOrDefault(c => c.Spec.Name.Equals(_focus, System.StringComparison.OrdinalIgnoreCase));
             if (creature != null)
             {
+                if (GetTree().CurrentScene.GetNodeOrNull<Companion>(Companion.FriendName) is { } companionToHide)
+                    companionToHide.Visible = false;
                 // Use the guaranteed clear player-start area for an unobstructed model portrait.
                 creature.SetPhysicsProcess(false);
                 creature.GlobalPosition = Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z);
@@ -109,6 +111,25 @@ public partial class ScreenshotTool : Node
                 return;
             }
             GD.PushWarning($"Screenshot creature not found: {_focus}");
+        }
+
+        if (_mode == "companion" && GetTree().CurrentScene is LevelBuilder companionLevel &&
+            companionLevel.GetNodeOrNull<Companion>(Companion.FriendName) is { } friend)
+        {
+            friend.SetPhysicsProcess(false);
+            var target = friend.GlobalPosition + Vector3.Up * 0.9f;
+            var cam = MakeCamera(target + new Vector3(2.2f, 0.4f, 3.2f), target, 52);
+            cam.AddChild(new OmniLight3D { LightEnergy = 2.2f, OmniRange = 8f });
+            return;
+        }
+
+        if (_mode == "dock" && GetTree().CurrentScene is LevelBuilder dockLevel)
+        {
+            var pier = dockLevel.GetNode<Node3D>("Pier");
+            var target = pier.GlobalPosition + Vector3.Up * 0.4f;
+            var cam = MakeCamera(target + new Vector3(-9, 3.5f, 7), target, 58);
+            cam.AddChild(new OmniLight3D { LightEnergy = 1.4f, OmniRange = 18f });
+            return;
         }
 
         if (_mode == "tower" && GetTree().CurrentScene is LevelBuilder { TowerLadder: not null } level)
