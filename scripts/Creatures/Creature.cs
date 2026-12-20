@@ -34,6 +34,8 @@ public class CreatureSpec
     public float RiseTime = 3.5f;  // grace while it climbs out
     public Func<AudioStream> Step = () => SoundSynth.Footstep(0);
     public float StepStride = 1.1f;
+    /// <summary>Looping sound it makes while awake (null = silent apart from steps).</summary>
+    public Func<AudioStream> Voice;
 }
 
 /// <summary>
@@ -162,7 +164,30 @@ public partial class Creature : Node3D
         if (Visual != null) Visual.Position = new Vector3(0, -2.2f, 0);
     }
 
-    private void SetCreatureVisible(bool v) => Visible = v;
+    /// <summary>For tests: put the creature somewhere in a given state.</summary>
+    public void TestReset(Vector3 position, CreatureState state)
+    {
+        GlobalPosition = position;
+        _lastKnown = position;
+        _lastSeen = -999;
+        SetCreatureVisible(true);
+        SetState(state);
+    }
+
+    private AudioStreamPlayer3D _voice;
+
+    private void SetCreatureVisible(bool v)
+    {
+        Visible = v;
+        if (v && _voice == null && Spec.Voice != null)
+        {
+            // Positional loop: you hear it before you see it, louder as it gets close.
+            _voice = new AudioStreamPlayer3D { Name = "Voice", Stream = Spec.Voice(), VolumeDb = -8, UnitSize = 3, MaxDistance = 30, Position = Vector3.Up * 1.5f };
+            AddChild(_voice);
+            _voice.Play();
+        }
+        if (_voice != null) _voice.StreamPaused = !v;
+    }
 
     private void SetState(CreatureState s)
     {

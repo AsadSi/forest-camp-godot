@@ -37,3 +37,7 @@ enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+
+[animation]
+
+warnings/check_invalid_track_paths=false

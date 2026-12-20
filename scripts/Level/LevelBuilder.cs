@@ -435,6 +435,7 @@ public partial class LevelBuilder : Node3D
         AddCreature(new CreatureSpec
         {
             Name = "The Dead Camper",
+            Voice = () => SoundSynth.Drone,
             WakeAtKeys = 0,
             Spawn = Ground(-5, -38),
             Route = new[] { Ground(-5, -38), Ground(-24, -24), Ground(4, -20), Ground(20, 4), Ground(-4, 18) },
@@ -449,6 +450,7 @@ public partial class LevelBuilder : Node3D
         AddCreature(new CreatureSpec
         {
             Name = "The Drowned",
+            Voice = () => SoundSynth.Gurgle,
             WakeAtKeys = 1,
             WakeMessage = "Something is climbing out of the lake.",
             Spawn = shore[0],
@@ -470,6 +472,7 @@ public partial class LevelBuilder : Node3D
         AddCreature(new CreatureSpec
         {
             Name = "The Watcher",
+            Voice = () => SoundSynth.Drone,
             WakeAtKeys = 2,
             WakeMessage = "Someone is standing between the trees.",
             Spawn = Ground(25, -23),
