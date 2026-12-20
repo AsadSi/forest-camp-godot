@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 namespace ForestCamp.Level;
@@ -32,6 +33,11 @@ public static class ModelUtil
         prepare?.Invoke(model);
 
         var box = LocalBounds(model);
+        if (OS.GetCmdlineUserArgs().Contains("--debug-bounds"))
+        {
+            GD.Print($"BOUNDS {path}: {box}");
+            foreach (var mi in FindAll<MeshInstance3D>(model)) GD.Print($"   mesh {mi.Name} skin={mi.Skin != null} parent={mi.GetParent()?.GetType().Name} aabb={mi.Mesh?.GetAabb()}");
+        }
         float current = fit == Fit.Height ? box.Size.Y : Mathf.Max(box.Size.X, box.Size.Z);
         // Some rigged imports use centimetre geometry plus a 0.001 armature scale.
         // Their initial bounds are tiny, but still valid and must not skip normalisation.
@@ -48,10 +54,21 @@ public static class ModelUtil
     /// <summary>Bounding box of every mesh under <paramref name="root"/>, in root's local space.</summary>
     public static Aabb LocalBounds(Node3D root)
     {
-        var inv = Transform3D.Identity;
         Aabb? total = null;
-        Walk(root, inv, ref total);
-        return total ?? new Aabb();
+        Walk(root, Transform3D.Identity, ref total);
+        var box = total ?? new Aabb();
+        // Some FBX rigs store the mesh in tiny units and scale it up with the bones (Alleyana's
+        // mesh is 13 cm). Only then measure the character by its skeleton instead.
+        if (box.GetLongestAxisSize() < 0.3f)
+        {
+            var skeletons = new System.Collections.Generic.List<(Skeleton3D, Transform3D)>();
+            Skeletons(root, Transform3D.Identity, skeletons);
+            Aabb? bones = null;
+            foreach (var (sk, t) in skeletons)
+                if (SkeletonBounds(sk, t) is { } b) bones = bones == null ? b : bones.Value.Merge(b);
+            if (bones != null) box = bones.Value;
+        }
+        return box;
     }
 
     private static void Walk(Node node, Transform3D xform, ref Aabb? total)
@@ -63,18 +80,24 @@ public static class ModelUtil
             if (n is MeshInstance3D mi && mi.Mesh != null)
             {
                 var b = t * mi.Mesh.GetAabb();
-                // Skinned meshes are drawn where their skeleton puts them, which is not always where
-                // the raw mesh data sits (some FBX files store a tiny mesh and scale it with the bones).
-                if (mi.Skin != null && mi.GetParent() is Skeleton3D sk && SkeletonBounds(sk, xform * sk.Transform) is { } bones)
-                {
-                    float meshH = b.Size.Y, boneH = bones.Size.Y;
-                    if (meshH < boneH * 0.6f || meshH > boneH * 1.8f) b = bones;
-                }
                 total = total == null ? b : total.Value.Merge(b);
             }
             Walk(n, t, ref total);
         }
     }
+
+    /// <summary>Every skeleton under <paramref name="node"/> with its transform relative to the walk's root.</summary>
+    private static void Skeletons(Node node, Transform3D xform, System.Collections.Generic.List<(Skeleton3D, Transform3D)> found)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is not Node3D n) continue;
+            var t = xform * n.Transform;
+            if (n is Skeleton3D sk) found.Add((sk, t));
+            Skeletons(n, t, found);
+        }
+    }
+
 
     /// <summary>
     /// The character's standing height from its skeleton's rest pose. Uses the eye bones (eyes sit at
