@@ -31,6 +31,10 @@ Run `export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` first.
 
 Write `.cs` files directly; use MCP for running, input and looking. MCP doesn't report C# compile errors, so run `dotnet build` yourself.
 
+## Blender MCP (live Blender)
+
+`.mcp.json` also connects to **MCP for Blender** (`mcp-for-blender` 2.6.7; its add-on is installed and enabled in Blender 5.3). To use it, open Blender, press N in the 3D view, open the **MCP for Blender** tab and click **Start MCP Server** (port 9876, localhost only). It can run any Python inside Blender, so save your Blender work first. Use it to inspect and fix models; keep the repeatable steps in `tools/blender/*.py`.
+
 ## Rules
 
 - **Licences.** Downloaded models are CC BY: every one must be credited in `README.md`. `assets/LocalOnly/` (zombie pack, Alleyana) is git-ignored and must **never** be committed; the game must run without it. Never use anything from `~/Documents/3D Models/3 Copyrighted`.
