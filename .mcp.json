@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "godot": {
+      "type": "stdio",
+      "command": "/opt/homebrew/bin/uvx",
+      "args": ["--from", "godot-ai==4.6.2", "godot-ai", "attach", "--port", "8642", "--ws-port", "9500", "--disable-telemetry"],
+      "env": { "GODOT_AI_DISABLE_TELEMETRY": "true" }
+    }
+  }
+}
