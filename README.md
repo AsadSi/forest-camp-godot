@@ -52,7 +52,7 @@ These models are used under [CC BY 4.0](http://creativecommons.org/licenses/by/4
 - "[Wooden Watchtower](https://sketchfab.com/3d-models/wooden-watchtower-6ae46294301a480c8c6d4968ec2cdb76)" by [MaX3Dd](https://sketchfab.com/MaX3Dd)
 - "[Simple Wooden Pier or Dock](https://sketchfab.com/3d-models/simple-wooden-pier-or-dock-5bf117cb734a46559d10971c3098165c)" by [Jungle Jim](https://sketchfab.com/jungle_jim)
 - "[3D Anime Character girl for Blender](https://sketchfab.com/3d-models/3d-anime-character-girl-for-blender-906b6874327844de9f794c7986127f3f)" by [CGBlender](https://sketchfab.com/CGBlender) (The Watcher)
-- "Miss Galaxy" (The Drowned), from Sketchfab
+- "[Miss Galaxy](https://sketchfab.com/3d-models/none-32ca79bf7c4043dcbc36d28b22436303)" by [Loves_Art](https://sketchfab.com/Loves_Art) (The Drowned)
 
 Textures were scaled down to at most 1024 px.
 
