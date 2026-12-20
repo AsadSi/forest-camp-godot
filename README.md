@@ -33,6 +33,10 @@ godot-mono --path . -- --screenshot=/tmp/shot.png --cam=0,14,32,0,0,-6
 
 The screenshot helper also accepts `--shot-delay=60`, `--shot-keys=N`, `--shot-mode=title|cabin|tower|companion|dock|win|lost`, and `--shot-focus="The Watcher"` for repeatable visual checks.
 
+## Working on it
+
+See `AGENTS.md` for commands, the test workflow and project rules (AI assistants read it too).
+
 ## How it is built
 
 - **Level:** `scripts/Level/LevelBuilder.cs` builds the camp from code when the game starts: terrain, lake, pier, fence and gate, cabins, bus, watchtower, campfire and about 900 trees. `Terrain.SampleHeight` returns exactly the height of the ground triangles, so every tree and building sits on the ground.
@@ -57,5 +61,7 @@ These models are used under [CC BY 4.0](http://creativecommons.org/licenses/by/4
 Textures were scaled down to at most 1024 px.
 
 **Not in this repository:** the zombie ("[Polyart Zombies with Animations Free Pack](https://sketchfab.com/3d-models/polyart-zombies-with-animations-free-pack-d9bcfdd88f5348549bc947226af7c314)" by [denysalmaral](https://sketchfab.com/denysalmaral), Sketchfab Standard licence) and Alleyana's model. Put `Zombie.fbx` (with `world_people_colors.png`) in `assets/LocalOnly/Zombie/` and `Alleyana.fbx` with its textures in `assets/LocalOnly/Alleyana/`; Godot imports the FBX files directly. Without them the game still runs: a simple built-in figure stands in for the zombie and the anime girl model for Alleyana.
+
+The `addons/godot_ai` editor plugin is [Godot AI](https://github.com/hi-godot/godot-ai) (MIT licence, included in its folder); it lets AI assistants drive the editor during development and isn't part of the game.
 
 Everything else (code, Antler Hollow, dead trees and low-poly pines, sounds, level) was made for this project.
