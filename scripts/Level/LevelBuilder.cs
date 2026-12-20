@@ -17,7 +17,7 @@ public partial class LevelBuilder : Node3D
     private const string CreaturesPath = "res://assets/models/creatures/";
     private const string Generated = "res://assets/models/generated/";
     private const float TowerScale = 0.075f;
-    private const float TowerFloorLocal = 163.5f;
+    private const float TowerFloorLocal = 143.4f; // top of the cabin floor slab (measured: floor 141.7–143.3, roof underside 172.1)
 
     private readonly RandomNumberGenerator _rng = new() { Seed = 1234 };
     private readonly List<Vector2> _trees = new();
@@ -41,7 +41,7 @@ public partial class LevelBuilder : Node3D
     public override void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
-        GameManager.SkipTitle = Array.IndexOf(args, "--selftest") >= 0 || Array.Exists(args, a => a.StartsWith("--screenshot="));
+        GameManager.SkipTitle = Array.IndexOf(args, "--selftest") >= 0 || Array.IndexOf(args, "--autoplay") >= 0 || Array.Exists(args, a => a.StartsWith("--screenshot="));
 
         // GameManager must exist before anything that subscribes to it enters the tree.
         AddChild(new GameManager { Name = "GameManager" });
@@ -282,7 +282,11 @@ public partial class LevelBuilder : Node3D
         AddChild(bus);
         bus.Position = Terrain.OnGround(Layout.Bus.X, Layout.Bus.Z) - Vector3.Up * 0.05f;
         bus.RotationDegrees = new Vector3(0, 25, 0);
-        ModelUtil.AddTrimeshCollision(bus, _obstacles);
+        // One box around the body: the exact triangles snag the player on bumpers and wheels.
+        var box = ModelUtil.LocalBounds(bus);
+        var shape = new CollisionShape3D { Name = "BusBox", Shape = new BoxShape3D { Size = box.Size } };
+        _obstacles.AddChild(shape);
+        shape.GlobalTransform = new Transform3D(bus.GlobalBasis, bus.ToGlobal(box.GetCenter()));
 
         var key = bus.GlobalPosition + bus.Basis * new Vector3(0, 0, 5.2f);
         key = Terrain.OnGround(key.X, key.Z) + Vector3.Up * 0.03f;
