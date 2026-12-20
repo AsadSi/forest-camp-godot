@@ -16,6 +16,7 @@ public static class Controls
         Add("flashlight", Key.F);
         Add("pause", Key.Escape);
         Add("restart", Key.R);
+        Add("interact", Key.E);
     }
 
     private static void Add(string action, params Key[] keys)

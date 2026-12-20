@@ -57,6 +57,67 @@ public static class ModelUtil
         }
     }
 
+    /// <summary>Instantiates a model at a fixed scale, keeping its own origin.</summary>
+    public static Node3D SpawnScaled(string path, float scale, string name = null)
+    {
+        var holder = new Node3D { Name = name ?? path.GetFile().GetBaseName() };
+        var scene = GD.Load<PackedScene>(path);
+        if (scene == null) return holder;
+        var model = scene.Instantiate<Node3D>();
+        model.Scale = Vector3.One * scale;
+        holder.AddChild(model);
+        return holder;
+    }
+
+    /// <summary>
+    /// Adds exact (triangle) collision for every mesh under <paramref name="root"/> to <paramref name="body"/>.
+    /// Both sides of each triangle collide, because downloaded models are often single-sided.
+    /// Call after root is in the tree and placed.
+    /// </summary>
+    public static void AddTrimeshCollision(Node3D root, StaticBody3D body, System.Func<MeshInstance3D, bool> include = null)
+    {
+        foreach (var mi in FindAll<MeshInstance3D>(root))
+        {
+            if (mi.Mesh == null || (include != null && !include(mi))) continue;
+            var shape = mi.Mesh.CreateTrimeshShape();
+            if (shape == null) continue;
+            shape.BackfaceCollision = true;
+            var cs = new CollisionShape3D { Shape = shape, Name = "Trimesh_" + mi.Name };
+            body.AddChild(cs);
+            cs.GlobalTransform = mi.GlobalTransform;
+        }
+    }
+
+    public static System.Collections.Generic.List<T> FindAll<T>(Node root) where T : Node
+    {
+        var list = new System.Collections.Generic.List<T>();
+        void Walk(Node n)
+        {
+            if (n is T t) list.Add(t);
+            foreach (var c in n.GetChildren()) Walk(c);
+        }
+        Walk(root);
+        return list;
+    }
+
+    /// <summary>Bounds of a mesh in world space.</summary>
+    public static Aabb WorldBounds(MeshInstance3D mi) => mi.GlobalTransform * mi.Mesh.GetAabb();
+
+    /// <summary>Multiplies the albedo of every material under root (darkens or tints a model).</summary>
+    public static void Tint(Node root, Color tint)
+    {
+        foreach (var mi in FindAll<MeshInstance3D>(root))
+        {
+            if (mi.Mesh == null) continue;
+            for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+            {
+                if (mi.Mesh.SurfaceGetMaterial(i)?.Duplicate() is not StandardMaterial3D m) continue;
+                m.AlbedoColor *= tint;
+                mi.SetSurfaceOverrideMaterial(i, m);
+            }
+        }
+    }
+
     public static void SetShadows(Node node, bool on)
     {
         foreach (var child in node.GetChildren())
