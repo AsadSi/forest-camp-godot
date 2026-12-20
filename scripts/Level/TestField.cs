@@ -6,8 +6,8 @@ using Godot;
 namespace ForestCamp.Level;
 
 /// <summary>
-/// A flat test field: every character stands in a row, animating, with a name and height label,
-/// next to a 1 m grid. Walk around them as the normal player.
+/// A flat test field: the stalker stands next to a 1.75 m person marker on a 1 m grid,
+/// with height labels. Walk around them as the normal player.
 /// Run: godot-mono --path . res://scenes/TestField.tscn
 /// Tab switches between bright light and the game's night lighting. F is the flashlight.
 /// </summary>
@@ -44,30 +44,23 @@ public partial class TestField : Node3D
 
         BuildGround();
 
-        // The row: one character every 3 m, facing the player's start.
-        float x = -(Characters.All.Length - 1) * 3f / 2;
-        foreach (var who in Characters.All)
+        // The stalker, with a 1.75 m person marker beside it for scale.
+        var stalker = new Node3D { Name = "AntlerHollow", Position = new Vector3(1.5f, 0, -6) };
+        AddChild(stalker);
+        var visual = Characters.MakeStalker();
+        stalker.AddChild(visual);
+        PlayLoop(visual);
+        AddLabel(stalker, $"{Characters.AntlerHollow}\n{MeasuredHeight(visual):F2} m", 3.7f);
+
+        var person = new Node3D { Name = "PersonMarker", Position = new Vector3(-1.5f, 0, -6) };
+        AddChild(person);
+        person.AddChild(new MeshInstance3D
         {
-            var holder = new Node3D { Name = who.Replace(" ", ""), Position = new Vector3(x, 0, -6) };
-            AddChild(holder);
-            var visual = Characters.Make(who);
-            holder.AddChild(visual);
-            Characters.Finish(who, visual);
-            PlayLoop(visual);
-            float h = ModelUtil.LocalBounds(visual).Size.Y * visual.Scale.Y;
-            string note = Characters.HasOwnModel(who) ? "" : " (stand-in)";
-            holder.AddChild(new Label3D
-            {
-                Text = $"{who}{note}\n{MeasuredHeight(visual):F2} m",
-                Position = new Vector3(0, Mathf.Max(h, 2f) + 0.5f, 0),
-                FontSize = 48,
-                PixelSize = 0.004f,
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                Modulate = new Color(1, 0.95f, 0.8f),
-                OutlineSize = 8,
-            });
-            x += 3f;
-        }
+            Mesh = new CapsuleMesh { Radius = 0.25f, Height = 1.75f },
+            Position = Vector3.Up * 0.875f,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.55f, 0.9f) },
+        });
+        AddLabel(person, "a person\n1.75 m", 2.2f);
 
         var player = new PlayerController { Name = "Player" };
         AddChild(player);
@@ -82,6 +75,18 @@ public partial class TestField : Node3D
         ui.AddChild(_info);
         UpdateInfo();
     }
+
+    private void AddLabel(Node3D on, string text, float height) =>
+        on.AddChild(new Label3D
+        {
+            Text = text,
+            Position = Vector3.Up * height,
+            FontSize = 48,
+            PixelSize = 0.004f,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Modulate = new Color(1, 0.95f, 0.8f),
+            OutlineSize = 8,
+        });
 
     private void BuildGround()
     {

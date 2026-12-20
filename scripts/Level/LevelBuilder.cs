@@ -65,8 +65,7 @@ public partial class LevelBuilder : Node3D
         Player.GlobalPosition = Terrain.OnGround(Layout.PlayerStart.X, Layout.PlayerStart.Z) + Vector3.Up * 0.1f;
         Player.LookTowards(new Vector3(0, 0, 0));
 
-        AddCreatures();
-        AddCompanion();
+        AddStalker();
         AddChild(new GameUI { Name = "GameUI" });
         BuildAudio();
     }
@@ -433,110 +432,27 @@ public partial class LevelBuilder : Node3D
 
     // ------------------------------------------------------------------ creatures and friend
 
-    private void AddCreatures()
+    /// <summary>The one stalker: Antler Hollow, awake from the start, roaming the whole camp.</summary>
+    private void AddStalker()
     {
-        var shore = new List<Vector3>();
-        for (int i = 0; i < 12; i++)
+        var spec = new CreatureSpec
         {
-            float a = i * Mathf.Tau / 12;
-            float x = Layout.LakeCenter.X + Mathf.Cos(a) * 23f;
-            float z = Layout.LakeCenter.Y + Mathf.Sin(a) * 23f;
-            shore.Add(Terrain.OnGround(x, z));
-        }
-
-        AddCreature(new CreatureSpec
-        {
-            Name = "The Dead Camper",
+            Name = Characters.AntlerHollow,
+            Spawn = Ground(4, -34),
+            Route = new[]
+            {
+                Ground(4, -34), Ground(-20, -22), Ground(-14, -2), Ground(10, -14), Ground(30, -24),
+                Ground(30, 4), Ground(36, 26), Ground(14, 26), Ground(-14, 18), Ground(-6, 40), Ground(22, 44),
+            },
             Voice = () => SoundSynth.Drone,
-            WakeAtKeys = 0,
-            Spawn = Ground(-5, -38),
-            Route = new[] { Ground(-5, -38), Ground(-24, -24), Ground(4, -20), Ground(20, 4), Ground(-4, 18) },
-            Patrol = 1.25f,
-            Investigate = 2.2f,
-            Chase = 3.65f,
-            SpeedPerKey = 0.08f,
-            SightRange = 20,
-        });
-
-        AddCreature(new CreatureSpec
-        {
-            Name = "The Drowned",
-            Voice = () => SoundSynth.Gurgle,
-            WakeAtKeys = 1,
-            WakeMessage = "Something is climbing out of the lake.",
-            Spawn = shore[0],
-            Route = shore.ToArray(),
-            EmergePoints = shore.ToArray(),
-            TerritoryCenter = new Vector3(Layout.LakeCenter.X, Layout.WaterLevel, Layout.LakeCenter.Y),
-            TerritoryRadius = 31f,
-            Rises = true,
-            RiseTime = 3.5f,
-            Patrol = 1.1f,
-            Investigate = 1.9f,
-            Chase = 3.2f,
-            SpeedPerKey = 0.06f,
-            SightRange = 19,
-            Step = () => SoundSynth.WetStep,
-            StepStride = 1.4f,
-        });
-
-        AddCreature(new CreatureSpec
-        {
-            Name = "The Watcher",
-            Voice = () => SoundSynth.Drone,
-            WakeAtKeys = 2,
-            WakeMessage = "Someone is standing between the trees.",
-            Spawn = Ground(25, -23),
-            Route = new[] { Ground(25, -23), Ground(30, 2), Ground(12, 30), Ground(-8, 24), Ground(-26, -4) },
-            Ambush = true,
-            AmbushRange = 7.5f,
-            Patrol = 0.8f,
-            Investigate = 1.8f,
-            Chase = 4.0f,
-            SpeedPerKey = 0.08f,
-            SightRange = 24,
-        });
-
-        AddCreature(new CreatureSpec
-        {
-            Name = "Antler Hollow",
-            WakeAtKeys = 3,
-            WakeMessage = "Wood cracks deep in the forest.",
-            Spawn = Ground(-26, 40),
-            Route = new[] { Ground(-26, 40), Ground(-8, 32), Ground(22, 34), Ground(30, -12), Ground(2, -30) },
-            FreezesWhenLit = true,
-            Jerky = true,
-            EyeHeight = 2.8f,
-            Patrol = 1.0f,
-            Investigate = 1.8f,
-            Chase = 2.7f,
-            SpeedPerKey = 0.05f,
-            SightRange = 25,
-            Step = () => SoundSynth.BoneClick(0),
-        });
+        };
+        var visual = Characters.MakeStalker();
+        var stalker = new Creature { Name = "AntlerHollow", Spec = spec, Visual = visual, Position = spec.Spawn };
+        stalker.AddChild(visual);
+        AddChild(stalker);
+        Creatures.Add(stalker);
     }
 
-    private void AddCreature(CreatureSpec spec)
-    {
-        var visual = Characters.Make(spec.Name);
-        if (visual == null) return;
-        var creature = new Creature { Name = spec.Name.Replace(" ", ""), Spec = spec, Visual = visual, Position = spec.Spawn };
-        creature.AddChild(visual);
-        AddChild(creature);
-        Creatures.Add(creature);
-        Characters.Finish(spec.Name, visual);
-    }
-
-
-    private void AddCompanion()
-    {
-        var visual = Characters.Make(Characters.Alleyana);
-        var companion = new Companion { Name = Companion.FriendName, Visual = visual };
-        companion.AddChild(visual);
-        companion.Position = Ground(2.2f, 54f);
-        AddChild(companion);
-        Characters.Finish(Characters.Alleyana, visual);
-    }
 
 
     private static Vector3 Ground(float x, float z) => Terrain.OnGround(x, z) + Vector3.Up * 0.02f;
