@@ -1,6 +1,6 @@
 # Working on Forest Camp (for AI agents and humans)
 
-First-person survival horror in **Godot 4.8 (.NET) and C#**. The level, sounds and most models are built from code. Read `README.md` for the game itself.
+First-person horror in **Godot 4.8 (.NET) and C#** with one stalker, Antler Hollow. The level, sounds and most models are built from code. Read `README.md` for the game itself.
 
 ## Commands
 
@@ -13,8 +13,8 @@ Run `export DOTNET_ROOT=/opt/homebrew/opt/dotnet/libexec` first.
 | Self-test (must pass before every commit) | `godot-mono --headless --path . -- --selftest` |
 | One screenshot | `godot-mono --path . -- --screenshot=/abs/out.png --shot-delay=90 [--cam=x,y,z,tx,ty,tz]` |
 | Bot playthrough (all keys, ladder, pier, escape; screenshots + log in `screenshots/autoplay/`) | `godot-mono --path . -- --autoplay --autoplay-speed=2` |
-| Test field (all characters side by side on a 1 m grid; Tab = night lighting) | `godot-mono --path . res://scenes/TestField.tscn` |
-| Character lineup heights (prints `LINEUP name: x m`) | `godot-mono --path . -- --screenshot=/abs/out.png --shot-delay=120 --shot-keys=4 --shot-mode=lineup --cam=0,1.3,53.5,0,1.3,44` |
+| Test field (Antler Hollow next to a 1.75 m person on a 1 m grid; Tab = night lighting) | `godot-mono --path . res://scenes/TestField.tscn` |
+| Lineup heights in the camp (prints `LINEUP name: x m`) | `godot-mono --path . -- --screenshot=/abs/out.png --shot-delay=120 --shot-keys=4 --shot-mode=lineup --cam=0,1.3,53.5,0,1.3,44` |
 | Play | `godot-mono --path .` |
 | Rebuild generated models | `blender -b --factory-startup --python tools/blender/build_props.py` (also `build_monsters.py`, `convert_models.py`) |
 
@@ -40,18 +40,18 @@ Write `.cs` files directly; use MCP for running, input and looking. MCP doesn't 
 
 ## Rules
 
-- **Licences.** Downloaded models are CC BY: every one must be credited in `README.md`. `assets/LocalOnly/` (zombie pack, Alleyana) is git-ignored and must **never** be committed; the game must run without it. Never use anything from `~/Documents/3D Models/3 Copyrighted`.
+- **Licences.** Downloaded models are CC BY: every one must be credited in `README.md`. `assets/LocalOnly/` holds old local-only models; it is git-ignored, unused, and must **never** be committed. Never use anything from `~/Documents/3D Models/3 Copyrighted`.
 - **Commits.** Small, clear messages. **No co-author, "Generated with" or AI attribution lines.** Push only when the owner asks.
 - **Look.** Keep the night bright enough to see. The owner chooses monster looks and art style from reference images; propose, don't decide.
-- **Speed.** Every creature's chase must stay clearly slower than the player's sprint (6.4 m/s).
+- **Speed.** The stalker's chase (including its bursts) must stay clearly slower than the player's sprint (6.4 m/s).
 - Note anything that could be a good first contribution to Godot in `GODOT-CONTRIBUTION-IDEAS.md`.
 
 ## Layout
 
 ```
-scripts/Level/      level built from code (LevelBuilder, Terrain, Layout, Door, Ladder, GroundSnap, ModelUtil)
+scripts/Level/      level built from code (LevelBuilder, Terrain, Layout, Door, Ladder, GroundSnap, ModelUtil, Characters, TestField)
 scripts/Player/     player, flashlight, controls
-scripts/Creatures/  Creature (AI for all four), Companion (Alleyana)
+scripts/Creatures/  Creature (the stalker's AI)
 scripts/Game/       GameManager, pickups, gate
 scripts/Audio/      SoundSynth (all sounds generated in code), Sfx
 scripts/UI/         title, HUD, pause, end screen, tension effect
