@@ -65,8 +65,17 @@ public partial class SelfTest : Node
         // Alleyana: human height and standing on the ground.
         if (level.GetNodeOrNull<Node3D>("Alleyana") is { } friend)
         {
-            var friendBox = ModelUtil.LocalBounds(friend);
-            Check(friendBox.Size.Y > 1.55f && friendBox.Size.Y < 1.85f, $"Alleyana is human height ({friendBox.Size.Y:F2} m)");
+            // Measure where her eyes really are, not a bounding box (helper bones can inflate it).
+            float eyeY = float.NaN;
+            foreach (var sk in ModelUtil.FindAll<Skeleton3D>(friend))
+                for (int i = 0; i < sk.GetBoneCount(); i++)
+                {
+                    string n = sk.GetBoneName(i).ToString().ToLowerInvariant();
+                    if (n.Contains("eye") && !n.Contains("brow") && !n.Contains("lid") && !n.Contains("lash"))
+                        eyeY = (sk.GlobalTransform * sk.GetBoneGlobalPose(i)).Origin.Y - friend.GlobalPosition.Y;
+                }
+            if (float.IsNaN(eyeY)) eyeY = ModelUtil.LocalBounds(friend).Size.Y * 0.935f;
+            Check(eyeY > 1.5f && eyeY < 1.65f, $"Alleyana's eyes are at adult height ({eyeY:F2} m; player's are {PlayerController.StandEye:F2} m)");
         }
 
         await Seconds(1.5f);
@@ -119,10 +128,20 @@ public partial class SelfTest : Node
 
         player.SetPhysicsProcess(true);
         Teleport(player, ladder.Bottom);
+        var toLadder = ladder.Hatch - ladder.Bottom;
+        // Facing away: W walks off instead of climbing.
+        player.Rotation = new Vector3(0, Mathf.Atan2(toLadder.X, toLadder.Z), 0);
         await Seconds(0.2f);
         Input.ActionPress("move_forward");
         await Seconds(0.4f);
-        Check(player.IsClimbing, "holding W starts climbing up");
+        Check(!player.IsClimbing, "walking away from the ladder with W does not climb");
+        Input.ActionRelease("move_forward");
+        Teleport(player, ladder.Bottom);
+        player.Rotation = new Vector3(0, Mathf.Atan2(-toLadder.X, -toLadder.Z), 0);
+        await Seconds(0.2f);
+        Input.ActionPress("move_forward");
+        await Seconds(0.4f);
+        Check(player.IsClimbing, "holding W while facing the ladder starts climbing up");
         float raisedY = player.GlobalPosition.Y;
         Input.ActionRelease("move_forward");
         await Seconds(0.25f);
@@ -140,6 +159,16 @@ public partial class SelfTest : Node
         // The imported tower collision shifts the capsule slightly at the step-off edge.
         Check(player.GlobalPosition.DistanceTo(ladder.TopExit) < 0.65f,
             $"holding W climbs and steps onto the tower floor (at {player.GlobalPosition}, expected {ladder.TopExit})");
+
+        // Walk around on the cabin floor: there must be headroom under the roof.
+        var floorStart = player.GlobalPosition;
+        player.Rotation = Vector3.Zero; // face north, across the open floor towards the key's corner
+        Input.ActionPress("move_forward");
+        await Seconds(0.6f);
+        Input.ActionRelease("move_forward");
+        float walked = new Vector2(player.GlobalPosition.X - floorStart.X, player.GlobalPosition.Z - floorStart.Z).Length();
+        Check(walked > 0.6f && Mathf.Abs(player.GlobalPosition.Y - floorStart.Y) < 0.2f,
+            $"the player can walk on the tower floor ({walked:F2} m)");
 
         Teleport(player, ladder.TopExit);
         await Seconds(0.2f);
