@@ -178,6 +178,9 @@ public partial class AutoPlay : Node
         Press("move_back", false);
         bool side = (_sidestep -= dt) > 0;
         Press("move_right", side);
+        // A still Watcher nearby: crouch to sneak past, as the game tells you to.
+        bool watcherNear = _level.Creatures.Any(c => c.Spec.Ambush && c.Visible && c.State == CreatureState.Rooted && c.DistanceToPlayer < 14f);
+        Press("crouch", watcherNear && !ThreatClose());
         Press("sprint", ThreatClose() && _player.Stamina > 0.05f);
     }
 
@@ -220,7 +223,7 @@ public partial class AutoPlay : Node
 
     private static void Release()
     {
-        foreach (var a in new[] { "move_forward", "move_back", "move_left", "move_right", "sprint" }) Press(a, false);
+        foreach (var a in new[] { "move_forward", "move_back", "move_left", "move_right", "sprint", "crouch" }) Press(a, false);
     }
 
     private void Shot(string name)
