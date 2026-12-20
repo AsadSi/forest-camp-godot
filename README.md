@@ -8,7 +8,7 @@ This is a complete, compact port of the Unity version. It includes four keys and
 
 - **WASD / arrows:** move; **Shift:** sprint; **Ctrl / C:** crouch
 - **F:** flashlight; **E:** open or close a nearby door
-- **W at the ladder / S at the top hatch:** climb up or down
+- **W / S at the ladder:** hold to climb up or down; release to stop; W at the top steps onto the floor
 - **Esc:** pause; **R:** restart after escaping or being caught
 
 ## Running it
@@ -31,7 +31,7 @@ Screenshot of one frame (optionally from a camera position and target):
 godot-mono --path . -- --screenshot=/tmp/shot.png --cam=0,14,32,0,0,-6
 ```
 
-The screenshot helper also accepts `--shot-delay=60`, `--shot-keys=N`, `--shot-mode=title|cabin|tower|win|lost`, and `--shot-focus="The Watcher"` for repeatable visual checks.
+The screenshot helper also accepts `--shot-delay=60`, `--shot-keys=N`, `--shot-mode=title|cabin|tower|companion|dock|win|lost`, and `--shot-focus="The Watcher"` for repeatable visual checks.
 
 ## How it is built
 
@@ -56,6 +56,6 @@ These models are used under [CC BY 4.0](http://creativecommons.org/licenses/by/4
 
 Textures were scaled down to at most 1024 px.
 
-**Not in this repository:** the zombie ("[Polyart Zombies with Animations Free Pack](https://sketchfab.com/3d-models/polyart-zombies-with-animations-free-pack-d9bcfdd88f5348549bc947226af7c314)" by [denysalmaral](https://sketchfab.com/denysalmaral), Sketchfab Standard licence) and the friend's model. They go in the git-ignored `assets/LocalOnly/` folder; the game runs without them.
+**Not in this repository or required:** the original zombie ("[Polyart Zombies with Animations Free Pack](https://sketchfab.com/3d-models/polyart-zombies-with-animations-free-pack-d9bcfdd88f5348549bc947226af7c314)" by [denysalmaral](https://sketchfab.com/denysalmaral), Sketchfab Standard licence) and Alleyana models. The game uses a built-in zombie figure and the clothed character listed above for Alleyana, so it runs without `assets/LocalOnly/`.
 
 Everything else (code, Antler Hollow, dead trees and low-poly pines, sounds, level) was made for this project.
