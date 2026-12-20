@@ -14,7 +14,6 @@ namespace ForestCamp.Level;
 public partial class LevelBuilder : Node3D
 {
     private const string Scenery = "res://assets/models/scenery/";
-    private const string CreaturesPath = "res://assets/models/creatures/";
     private const string Generated = "res://assets/models/generated/";
     private const float TowerScale = 0.075f;
     private const float TowerFloorLocal = 143.4f; // top of the cabin floor slab (measured: floor 141.7–143.3, roof underside 172.1)
@@ -74,7 +73,8 @@ public partial class LevelBuilder : Node3D
 
     // ------------------------------------------------------------------ sky, light, fog
 
-    private void BuildEnvironment()
+    /// <summary>The game's night: dark sky, cool ambient light, fog and a little glow.</summary>
+    public static Environment NightEnvironment()
     {
         var sky = new ProceduralSkyMaterial
         {
@@ -101,8 +101,12 @@ public partial class LevelBuilder : Node3D
             GlowEnabled = true,
             GlowIntensity = 0.6f,
         };
-        AddChild(new WorldEnvironment { Environment = env, Name = "WorldEnvironment" });
+        return env;
+    }
 
+    /// <summary>The moon light that goes with <see cref="NightEnvironment"/>.</summary>
+    public static DirectionalLight3D NightMoon()
+    {
         var moon = new DirectionalLight3D
         {
             Name = "Moon",
@@ -110,9 +114,17 @@ public partial class LevelBuilder : Node3D
             LightEnergy = 0.55f,
             ShadowEnabled = true,
             DirectionalShadowMaxDistance = 60f,
+            RotationDegrees = new Vector3(-50, 35, 0),
         };
-        AddChild(moon);
-        moon.RotationDegrees = new Vector3(-50, 35, 0);
+        return moon;
+    }
+
+    private void BuildEnvironment()
+    {
+        var env = NightEnvironment();
+        AddChild(new WorldEnvironment { Environment = env, Name = "WorldEnvironment" });
+
+        AddChild(NightMoon());
     }
 
     // ------------------------------------------------------------------ lake and pier
@@ -444,8 +456,7 @@ public partial class LevelBuilder : Node3D
             Chase = 3.65f,
             SpeedPerKey = 0.08f,
             SightRange = 20,
-        }, "res://assets/LocalOnly/Zombie/Zombie.fbx", 1.9f, new Color(0.55f, 0.6f, 0.55f), true,
-           m => ModelUtil.KeepMeshes(m, "lpMale_zombie_B", "acc_men_hair_brown"));
+        });
 
         AddCreature(new CreatureSpec
         {
@@ -467,7 +478,7 @@ public partial class LevelBuilder : Node3D
             SightRange = 19,
             Step = () => SoundSynth.WetStep,
             StepStride = 1.4f,
-        }, CreaturesPath + "MissGalaxy.glb", 1.9f, new Color(0.45f, 0.55f, 0.6f));
+        });
 
         AddCreature(new CreatureSpec
         {
@@ -484,7 +495,7 @@ public partial class LevelBuilder : Node3D
             Chase = 4.0f,
             SpeedPerKey = 0.08f,
             SightRange = 24,
-        }, CreaturesPath + "AnimeGirl.glb", 1.75f, new Color(0.26f, 0.26f, 0.3f));
+        });
 
         AddCreature(new CreatureSpec
         {
@@ -502,63 +513,31 @@ public partial class LevelBuilder : Node3D
             SpeedPerKey = 0.05f,
             SightRange = 25,
             Step = () => SoundSynth.BoneClick(0),
-        }, Generated + "AntlerHollow.glb", 3.2f, Colors.White);
+        });
     }
 
-    private void AddCreature(CreatureSpec spec, string modelPath, float height, Color tint, bool allowFallback = false, System.Action<Node3D> prepare = null)
+    private void AddCreature(CreatureSpec spec)
     {
-        Node3D visual;
-        // The zombie is local-only (licence); without it a simple built-in figure stands in.
-        if (ModelUtil.Exists(modelPath)) visual = ModelUtil.Spawn(modelPath, height, Fit.Height, null, prepare);
-        else if (allowFallback) visual = FallbackZombie();
-        else return;
-        if (tint != Colors.White) ModelUtil.Tint(visual, tint);
-        if (spec.Name == "The Watcher") LowerArms(visual);
-
+        var visual = Characters.Make(spec.Name);
+        if (visual == null) return;
         var creature = new Creature { Name = spec.Name.Replace(" ", ""), Spec = spec, Visual = visual, Position = spec.Spawn };
         creature.AddChild(visual);
         AddChild(creature);
         Creatures.Add(creature);
+        Characters.Finish(spec.Name, visual);
     }
 
-    private static Node3D FallbackZombie()
-    {
-        var root = new Node3D { Name = "ZombieFallback" };
-        var mat = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.16f, 0.12f), Roughness = 1f };
-        root.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.34f, Height = 1.45f }, MaterialOverride = mat, Position = Vector3.Up * 0.82f });
-        root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.27f, Height = 0.54f }, MaterialOverride = mat, Position = Vector3.Up * 1.67f });
-        foreach (int sign in new[] { -1, 1 })
-            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.16f, 0.85f, 0.16f) }, MaterialOverride = mat, Position = new Vector3(sign * 0.42f, 1.05f, 0.12f), RotationDegrees = new Vector3(25, 0, sign * 8) });
-        return root;
-    }
-
-    private static void LowerArms(Node3D visual)
-    {
-        foreach (var skeleton in ModelUtil.FindAll<Skeleton3D>(visual))
-        {
-            int left = skeleton.FindBone("Left arm");
-            int right = skeleton.FindBone("Right arm");
-            if (left >= 0) skeleton.SetBonePoseRotation(left, new Quaternion(Vector3.Forward, Mathf.DegToRad(-70)));
-            if (right >= 0) skeleton.SetBonePoseRotation(right, new Quaternion(Vector3.Forward, Mathf.DegToRad(70)));
-        }
-    }
 
     private void AddCompanion()
     {
-        // Alleyana's own model is local-only (licence). Without it the anime girl stands in.
-        const string own = "res://assets/LocalOnly/Alleyana/Alleyana.fbx";
-        Node3D visual;
-        if (ModelUtil.Exists(own)) visual = ModelUtil.Spawn(own, 1.7f, Fit.Height, "AlleyanaModel");
-        else
-        {
-            visual = ModelUtil.Spawn(CreaturesPath + "AnimeGirl.glb", 1.7f, Fit.Height, "AlleyanaModel");
-            LowerArms(visual);
-        }
+        var visual = Characters.Make(Characters.Alleyana);
         var companion = new Companion { Name = Companion.FriendName, Visual = visual };
         companion.AddChild(visual);
         companion.Position = Ground(2.2f, 54f);
         AddChild(companion);
+        Characters.Finish(Characters.Alleyana, visual);
     }
+
 
     private static Vector3 Ground(float x, float z) => Terrain.OnGround(x, z) + Vector3.Up * 0.02f;
 
